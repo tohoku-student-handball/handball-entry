@@ -386,3 +386,16 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; max-width: 100%
 .entry-table td:first-child { min-width: 6em; max-width: 9em; }
 .entry-table select { max-width: 8em; padding: 6px 4px; font-size: 0.85rem; }
 .entry-table .num-input { width: 3.6em !important; padding: 6px 4px !important; }
+/* 戻るボタン（パンくず） */
+.crumb { display: grid; gap: 10px; }
+.crumb-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.back-btn {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text); text-decoration: none;
+  font-weight: 700; font-size: 1rem;
+}
+.back-btn.primary-back { border-color: var(--primary); color: var(--primary); }
+.crumb h1 { font-size: 1.35rem; }
+.stack-tight { display: grid; gap: 6px; }
+.terms-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--bg); max-height: 16em; overflow-y: auto; }
+.terms-box p { margin: 0 0 6px; }

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Team, Uniform, UniformTone, UniformUse } from "@/lib/types";
-import { lockReason, sponsorFee, validateUniforms } from "@/lib/validation";
+import { lockReason, sponsorFee, sponsorRule, validateUniforms } from "@/lib/validation";
 import { IssueList } from "./Field";
 import { go } from "./router";
 import { ActionButton, LockBanner, yen } from "./ui";
@@ -36,7 +36,8 @@ export function UniformForm({ team }: { team: Team }) {
     <form className="stack" onSubmit={(e) => e.preventDefault()}>
       <LockBanner reason={locked} />
       <p className="hint card">
-        CP用・GK用それぞれ、<strong>濃い色と淡い色の2色以上</strong>が必要です。協賛企業名が入っているユニフォームは、1着種ごとに{yen(s.fees.sponsorUniform)}を大会当日に現金でお支払いいただきます。
+        CP用・GK用それぞれ、<strong>濃い色と淡い色の2色以上</strong>が必要です（同系色、例えば黒と紺の2色は認められません）。
+        {sponsorRule(s)}大会当日に現金でお支払いください。
       </p>
       <fieldset className="plain stack" disabled={!!locked}>
         {USES.map(({ use, label }) => (
@@ -78,7 +79,7 @@ export function UniformForm({ team }: { team: Team }) {
 
       {sponsor.count > 0 && (
         <p className="notice">
-          協賛企業名入り：{sponsor.count}着種 × {yen(s.fees.sponsorUniform)} = <strong>{yen(sponsor.amount)}</strong>（大会当日に現金でお支払いください）
+          協賛企業名入り：{sponsor.count}着種 → <strong>{yen(sponsor.amount)}</strong>（大会当日に現金でお支払いください）
         </p>
       )}
       <IssueList issues={issues} empty="CP用・GK用ともに濃色・淡色がそろっています。" />

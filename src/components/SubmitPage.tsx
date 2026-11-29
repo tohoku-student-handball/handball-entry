@@ -4,6 +4,7 @@ import { useStore } from "@/lib/store";
 import { PAPER_STATUS_LABEL, type Team } from "@/lib/types";
 import { lockReason, validateSubmission } from "@/lib/validation";
 import { Comments } from "./Comments";
+import { PdfUpload } from "./PdfUpload";
 import { IssueList } from "./Field";
 import { href } from "./router";
 import { TeamSummary } from "./TeamSummary";
@@ -20,6 +21,9 @@ export function SubmitPage({ team }: { team: Team }) {
   const locked = lockReason(team, s);
   const submitted = ["submitted", "region_approved", "office_confirmed"].includes(team.status);
   const [agree, setAgree] = useState(false);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const needTerms = !!s.agreementText.trim();
+  const consent = store.assets(team.id).find((a) => a.kind === "consent");
   const members = store.members(team.id);
   const named = namedIssues(issues, members);
 
@@ -45,11 +49,21 @@ export function SubmitPage({ team }: { team: Team }) {
                   <strong>提出後は、確認が終わるまで内容を変更できません。</strong>
                   背番号は申込後に変更できません。
                 </p>
+                {needTerms && (
+                  <div className="terms-box">
+                    <p className="field-label">同意事項</p>
+                    <p className="pre small">{s.agreementText}</p>
+                    <label className="check">
+                      <input type="checkbox" checked={agreeTerms} onChange={(e) => setAgreeTerms(e.target.checked)} />
+                      <span>上記の同意事項に同意します<span className="req">必須</span></span>
+                    </label>
+                  </div>
+                )}
                 <label className="check">
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
                   <span>申込内容に間違いがないことを確認しました</span>
                 </label>
-                <ActionButton onClick={() => store.submit(team.id)} disabled={!agree} busyLabel="提出中…">
+                <ActionButton onClick={() => store.submit(team.id)} disabled={!agree || (needTerms && !agreeTerms)} busyLabel="提出中…">
                   提出する
                 </ActionButton>
               </div>
@@ -66,7 +80,38 @@ export function SubmitPage({ team }: { team: Team }) {
         )}
       </section>
 
-      {f.paper ? (
+      {f.consentForm && (
+        <section className="card stack">
+          <h3>大会参加承諾書</h3>
+          <p>
+            大会参加承諾書を作成し、<strong>PDFをここから提出</strong>してください（申込締切まで）。
+            <strong>未提出の大学は、大会に参加できません。</strong>
+          </p>
+          <PdfUpload
+            label="大会参加承諾書"
+            value={consent?.path ?? null}
+            disabled={!!locked}
+            onSave={(file) => store.setAsset(team.id, "consent", file, 0, 0)}
+          />
+          {f.paper && (
+            <div className="stack-tight">
+              <p>
+                <strong>原本</strong>は、大会期間中に学連本部へ提出してください（各チームの初戦の日まで）。
+              </p>
+              <p>
+                原本の状態：<strong>{team.paperStatus === "received" ? "学連本部で受領済み" : team.paperStatus === "sent" ? "提出予定（持参・郵送）" : "未提出"}</strong>
+              </p>
+              {team.paperStatus === "not_sent" && (
+                <ActionButton className="btn" onClick={() => store.setPaperStatus(team.id, "sent")}>
+                  原本を持参・郵送します
+                </ActionButton>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {f.paper && !f.consentForm ? (
       <section className="card">
         <h3>申込書（様式Ⅰ・Ⅲ）の原本</h3>
         <p>

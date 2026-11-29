@@ -25,7 +25,7 @@ import type {
 } from "./types";
 import { emptyPerson } from "./types";
 
-const LS_KEY = "handball-entry-demo-v3";
+const LS_KEY = "handball-entry-demo-v4";
 const DB_NAME = "handball-entry-demo-photos";
 const DEMO_EMAIL = "demo@example.com";
 
@@ -83,7 +83,7 @@ function person(universityId: string, gender: Gender, kind: "player" | "staff", 
 
 /** 入力がそろった架空の部員を作る */
 function fullRoster(universityId: string, gender: Gender, n: number, seedNo: number): RosterPerson[] {
-  const staff = person(universityId, gender, "staff", { name: "監督 一郎", kana: "かんとく いちろう", birthDate: "1978-05-01", defaultTitle: "監督" });
+  const staff = person(universityId, gender, "staff", { name: "監督 一郎", kana: "かんとく いちろう", birthDate: "1978-05-01", defaultTitle: "監督", coachLicenseType: "コーチ3", coachLicenseNumber: "0012345" + seedNo });
   const players = Array.from({ length: n }, (_, i) => {
     const k = (i + seedNo) % 16;
     return person(universityId, gender, "player", {
@@ -139,7 +139,6 @@ function blankTeam(tournamentId: string, universityId: string, gender: Gender, r
     contactPhone: "",
     contactEmail: "",
     jhaNumber: "",
-    studentFedNumber: "",
     escort: { name: "", title: "", qualified: false, staffMemberId: null },
     comment: "",
     registrationConfirmed: false,
@@ -157,7 +156,6 @@ function filled(team: Team, staffId: string, seedNo: number): Team {
     contactPhone: "022-000-0000",
     contactEmail: "contact@example.com",
     jhaNumber: "0400" + seedNo,
-    studentFedNumber: "R9-" + seedNo,
     escort: { name: "監督 一郎", title: "准教授", qualified: true, staffMemberId: staffId },
   };
 }
@@ -173,14 +171,24 @@ function seed(): DemoDb {
       {
         id: NAT, name: "令和9年度 全日本学生ハンドボール選手権大会", shortName: "全日本学生選手権", kind: "national", academicYear: 2027,
         season: "", organizer: "全日本学生ハンドボール連盟", reviewFlow: "two_step",
-        features: { pamphlet: true, insurance: true, travel: true, matches: false, escort: true, paper: true },
+        features: { pamphlet: true, insurance: true, travel: true, matches: false, escort: true, paper: true, consentForm: false, coachLicense: false },
         settings: DEFAULT_SETTINGS,
       },
       {
-        id: LG, name: "令和9年度 春季東北学生ハンドボールリーグ", shortName: "春季リーグ", kind: "league", academicYear: 2027,
+        id: LG, name: "令和9年度 東北学生ハンドボール春季リーグ戦", shortName: "春季リーグ", kind: "league", academicYear: 2027,
         season: "spring", organizer: "東北学生ハンドボール連盟", reviewFlow: "one_step",
-        features: { pamphlet: false, insurance: false, travel: false, matches: true, escort: false, paper: false },
-        settings: { ...DEFAULT_SETTINGS, name: "令和9年度 春季東北学生ハンドボールリーグ", startDate: "2027-05-08", entryDeadline: "2027-04-09", entryDeadlineAt: "2027-04-09T23:59:59+09:00", fees: { entry: 30000, insurancePerPerson: 0, sponsorUniform: 0 } },
+        features: { pamphlet: false, insurance: false, travel: false, matches: true, escort: true, paper: true, consentForm: true, coachLicense: true },
+        settings: {
+          ...DEFAULT_SETTINGS,
+          name: "令和9年度 東北学生ハンドボール春季リーグ戦",
+          startDate: "2027-05-12",
+          entryDeadline: "2027-04-13",
+          entryDeadlineAt: "2027-04-13T23:59:59+09:00",
+          limits: { ...DEFAULT_SETTINGS.limits, staffMax: 5, playerEntryMax: 0, foreignEntryMax: 0, foreignGameEntryMax: 0 },
+          fees: { entry: 25000, insurancePerPerson: 0, sponsorUniform: 30000, sponsorMode: "per_tournament" },
+          agreementText:
+            "リーグ戦への参加に当たり、大会要項「22. 同意事項」（健康管理・個人情報の使用・肖像権の使用・危機管理・責任の範囲・納入金の取り扱い・懲戒）に同意します。傷害保険には各チームの責任の下で必ず加入します。肖像権の使用に同意しない場合は、書面にて申し出ます。",
+        },
       },
     ],
     regions: [
@@ -192,7 +200,8 @@ function seed(): DemoDb {
     divisions: [
       { id: "lg-m1", tournamentId: LG, gender: "men", name: "男子1部", sortOrder: 1, entryFee: null },
       { id: "lg-m2", tournamentId: LG, gender: "men", name: "男子2部", sortOrder: 2, entryFee: null },
-      { id: "lg-w", tournamentId: LG, gender: "women", name: "女子", sortOrder: 3, entryFee: null },
+      { id: "lg-w", tournamentId: LG, gender: "women", name: "女子A", sortOrder: 3, entryFee: null },
+      { id: "lg-wb", tournamentId: LG, gender: "women", name: "女子B", sortOrder: 4, entryFee: null },
     ],
     universities: [
       { id: "u-sample", name: "サンプル大学", kana: "サンプルダイガク" },
@@ -207,7 +216,7 @@ function seed(): DemoDb {
       { tournamentId: NAT, universityId: "u-musa", regionId: "kanto", menDivisionId: null, womenDivisionId: null },
       { tournamentId: LG, universityId: "u-sample", regionId: "lg-tohoku", menDivisionId: "lg-m1", womenDivisionId: "lg-w" },
       { tournamentId: LG, universityId: "u-mori", regionId: "lg-tohoku", menDivisionId: "lg-m1", womenDivisionId: null },
-      { tournamentId: LG, universityId: "u-kita", regionId: "lg-tohoku", menDivisionId: "lg-m2", womenDivisionId: "lg-w" },
+      { tournamentId: LG, universityId: "u-kita", regionId: "lg-tohoku", menDivisionId: "lg-m2", womenDivisionId: "lg-wb" },
     ],
     memberships: [],
     roster: [],
@@ -497,7 +506,7 @@ export class DemoStore extends BaseStore implements DataStore {
               name: p.name,
               shortName: p.shortName,
               features: p.features,
-              settings: { ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees },
+              settings: { ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees, agreementText: p.agreementText },
             }
           : t,
       );

@@ -2,14 +2,17 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { STAFF_TITLES, toMember, type Entry, type RosterPerson, type Team } from "@/lib/types";
-import { lockReason, validateTeam } from "@/lib/validation";
+import { entryLimitErrors, lockReason, over, validateTeam } from "@/lib/validation";
 import { IssueList } from "./Field";
 import { go, href } from "./router";
 import { ActionButton, LockBanner, namedIssues } from "./ui";
 
 type Choice = "entry" | "name_only" | "none";
 
-/** 大会ごとのエントリー：部員名簿から選び、この大会の背番号・ベンチを決める */
+/**
+ * 大会ごとのエントリー：部員名簿から選び、この大会の背番号を決める。
+ * ベンチ入りは試合の30分前まで決まらないため、ここでは決めない（試合ごとのメンバー提出で決める）。
+ */
 export function EntryPage({ team }: { team: Team }) {
   const store = useStore();
   const s = store.settings();
@@ -39,7 +42,7 @@ export function EntryPage({ team }: { team: Team }) {
   };
   const setChoice = (p: RosterPerson, c: Choice) => {
     if (c === "none") update(p.id, null);
-    else update(p.id, c === "entry" ? { isEntry: true } : { isEntry: false, number: null, bench: false });
+    else update(p.id, c === "entry" ? { isEntry: true, bench: false } : { isEntry: false, number: null, bench: false });
   };
 
   // ルール判定（いま画面で選んでいる状態で）
@@ -57,7 +60,7 @@ export function EntryPage({ team }: { team: Team }) {
     return e ? teamIssues.filter((i) => i.memberId === e.id && i.level === "error" && i.field !== "number" && i.field !== "foreignStatus").length : 0;
   };
   const entries = members.filter((m) => m.kind === "player" && m.isEntry);
-  const bench = entries.filter((m) => m.bench).length;
+  const limitErrors = entryLimitErrors(members, s);
   const staffIn = members.filter((m) => m.kind === "staff");
   const foreign = entries.filter((m) => m.foreignStatus === "foreign");
   const dupNumbers = new Set(
@@ -69,16 +72,26 @@ export function EntryPage({ team }: { team: Team }) {
       <LockBanner reason={locked} />
       <section className="card">
         <p>
-          部員名簿から、この大会にエントリーする人を選び、<strong>この大会での背番号</strong>とベンチ登録を決めてください。
+          部員名簿から、この大会にエントリーする人を選び、<strong>この大会での背番号</strong>を決めてください。
+          ベンチに入るメンバーは、試合ごとに試合の前に提出します（ここでは決めません）。
           名前や写真などを直すときは<a href={href(team.gender, "roster")}>部員名簿</a>で直します。
         </p>
         <div className="counters">
-          <Counter label="エントリー" value={entries.length} max={L.playerEntryMax} />
-          <Counter label="ベンチ（選手）" value={bench} max={L.benchPlayerMax} />
+          <Counter label="エントリー選手" value={entries.length} max={L.playerEntryMax} />
           <Counter label="役員" value={staffIn.length} max={L.staffMax} />
-          <Counter label="留学生" value={foreign.length} max={L.foreignEntryMax} />
+          {L.foreignEntryMax > 0 && <Counter label="留学生" value={foreign.length} max={L.foreignEntryMax} />}
         </div>
-        <IssueList issues={countIssues} />
+        {limitErrors.length > 0 && (
+          <div className="issue-box" role="alert">
+            <p className="issue-head error">人数が上限を超えているため、保存できません</p>
+            <ul>
+              {limitErrors.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <IssueList issues={countIssues.filter((i) => !/名以内|名まで/.test(i.message))} />
         {roster.length === 0 && (
           <p className="notice">
             部員名簿がまだ空です。先に<a href={href(team.gender, "roster")}>部員名簿</a>に選手・役員を登録してください。
@@ -96,7 +109,6 @@ export function EntryPage({ team }: { team: Team }) {
                   <th>氏名</th>
                   <th>エントリー</th>
                   <th>背番号</th>
-                  <th>ベンチ</th>
                 </tr>
               </thead>
               <tbody>
@@ -136,11 +148,6 @@ export function EntryPage({ team }: { team: Team }) {
                           />
                         )}
                       </td>
-                      <td className="c">
-                        {c === "entry" && (
-                          <input type="checkbox" aria-label={`${p.name}のベンチ登録`} checked={!!e?.bench} onChange={(ev) => update(p.id, { bench: ev.target.checked })} />
-                        )}
-                      </td>
                     </tr>
                   );
                 })}
@@ -158,7 +165,6 @@ export function EntryPage({ team }: { team: Team }) {
                   <th>氏名</th>
                   <th>エントリー</th>
                   <th>この大会での役職</th>
-                  <th>ベンチ</th>
                   {f.insurance && <th>保険</th>}
                 </tr>
               </thead>
@@ -183,9 +189,6 @@ export function EntryPage({ team }: { team: Team }) {
                             ))}
                           </select>
                         )}
-                      </td>
-                      <td className="c">
-                        {on && <input type="checkbox" aria-label={`${p.name}のベンチ登録`} checked={e!.bench} onChange={(ev) => update(p.id, { bench: ev.target.checked })} />}
                       </td>
                       {f.insurance && (
                         <td className="small">
@@ -216,7 +219,8 @@ export function EntryPage({ team }: { team: Team }) {
         {!locked && (
           <ActionButton
             onClick={async () => {
-              await store.saveEntries(team.id, list);
+              if (limitErrors.length) throw new Error("人数が上限を超えているため保存できません。" + limitErrors.join(""));
+              await store.saveEntries(team.id, list.map((x) => ({ ...x, bench: false })));
               go(team.gender);
             }}
             busyLabel="保存中…"
@@ -231,11 +235,11 @@ export function EntryPage({ team }: { team: Team }) {
 
 function Counter({ label, value, max }: { label: string; value: number; max: number }) {
   return (
-    <div className={"counter" + (value > max ? " over" : "")}>
+    <div className={"counter" + (over(value, max) ? " over" : "")}>
       <span className="counter-label">{label}</span>
       <span className="counter-value">
         {value}
-        <small>/{max}</small>
+        <small>{max > 0 ? `/${max}` : "（制限なし）"}</small>
       </span>
     </div>
   );

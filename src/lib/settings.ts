@@ -29,7 +29,8 @@ export const DEFAULT_SETTINGS: TournamentSettings = {
     numberMin: 1,
     numberMax: 99,
   },
-  fees: { entry: 75000, insurancePerPerson: 500, sponsorUniform: 10000 },
+  fees: { entry: 75000, insurancePerPerson: 500, sponsorUniform: 10000, sponsorMode: "per_kind" },
+  agreementText: "",
   adultAge: 18,
   images: {
     face,

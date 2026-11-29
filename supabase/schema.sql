@@ -177,9 +177,11 @@ create table public.roster_people (
   weight_kg numeric(5,1),
   handedness text not null default '',
   foreign_status text not null default 'none' check (foreign_status in ('none', 'foreign', 'short_term')),
-  -- 役員：ふだんの役職・学生かどうか
+  -- 役員：ふだんの役職・学生かどうか・指導者資格（種類と登録番号）
   default_title text not null default '',
   is_student boolean not null default false,
+  coach_license_type text not null default '',
+  coach_license_number text not null default '',
   photo_path text,
   photo_consent boolean not null default false,
   doping_consent_checked boolean not null default false,
@@ -203,7 +205,6 @@ create table public.teams (
   contact_phone text not null default '',
   contact_email text not null default '',
   jha_number text not null default '',
-  student_fed_number text not null default '',
   registration_confirmed boolean not null default false,
   escort jsonb not null default '{"name":"","title":"","qualified":false,"staffMemberId":null}'::jsonb,
   comment text not null default '',
@@ -248,7 +249,8 @@ create index uniforms_team on public.uniforms (team_id);
 create table public.team_assets (
   id uuid primary key default gen_random_uuid(),
   team_id uuid not null references public.teams on delete cascade,
-  kind text not null check (kind in ('group', 'logo')),
+  -- group：集合写真／logo：ロゴ／consent：大会参加承諾書（PDF）
+  kind text not null check (kind in ('group', 'logo', 'consent')),
   path text not null,
   width int,
   height int,
@@ -650,12 +652,13 @@ begin
     where e.team_id = p_team and p.kind = 'player' and e.is_entry and e.number is not null
     group by e.number having count(*) > 1) d;
 
-  if n_entry = 0 or n_entry > coalesce((s ->> 'playerEntryMax')::int, 25) then problems := array_append(problems, 'エントリー選手の人数'); end if;
-  if n_staff = 0 or n_staff > coalesce((s ->> 'staffMax')::int, 6) then problems := array_append(problems, '役員の人数'); end if;
-  if n_foreign > coalesce((s ->> 'foreignEntryMax')::int, 3) then problems := array_append(problems, '留学生のエントリー人数'); end if;
-  if n_foreign_bench > coalesce((s ->> 'foreignGameEntryMax')::int, 2) then problems := array_append(problems, '留学生のベンチ登録人数'); end if;
-  if n_bench_p > coalesce((s ->> 'benchPlayerMax')::int, 16) then problems := array_append(problems, 'ベンチ登録の選手の人数'); end if;
-  if n_bench_s > coalesce((s ->> 'benchStaffMax')::int, 5) then problems := array_append(problems, 'ベンチ登録の役員の人数'); end if;
+  -- 上限が 0 の項目は「制限なし」
+  if n_entry = 0 or (coalesce((s ->> 'playerEntryMax')::int, 25) > 0 and n_entry > (s ->> 'playerEntryMax')::int) then problems := array_append(problems, 'エントリー選手の人数'); end if;
+  if n_staff = 0 or (coalesce((s ->> 'staffMax')::int, 6) > 0 and n_staff > (s ->> 'staffMax')::int) then problems := array_append(problems, '役員の人数'); end if;
+  if coalesce((s ->> 'foreignEntryMax')::int, 3) > 0 and n_foreign > (s ->> 'foreignEntryMax')::int then problems := array_append(problems, '留学生のエントリー人数'); end if;
+  if coalesce((s ->> 'foreignGameEntryMax')::int, 2) > 0 and n_foreign_bench > (s ->> 'foreignGameEntryMax')::int then problems := array_append(problems, '留学生のベンチ登録人数'); end if;
+  if coalesce((s ->> 'benchPlayerMax')::int, 16) > 0 and n_bench_p > (s ->> 'benchPlayerMax')::int then problems := array_append(problems, 'ベンチ登録の選手の人数'); end if;
+  if coalesce((s ->> 'benchStaffMax')::int, 5) > 0 and n_bench_s > (s ->> 'benchStaffMax')::int then problems := array_append(problems, 'ベンチ登録の役員の人数'); end if;
   if n_short > 0 then problems := array_append(problems, '短期留学生のエントリー'); end if;
   if n_dup > 0 then problems := array_append(problems, '背番号の重複'); end if;
   if n_bad_num > 0 then problems := array_append(problems, '背番号の範囲'); end if;
@@ -775,8 +778,8 @@ $$;
 -- ---------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('team-files', 'team-files', false, 20971520, array['image/jpeg', 'image/png'])
-on conflict (id) do nothing;
+values ('team-files', 'team-files', false, 20971520, array['image/jpeg', 'image/png', 'application/pdf'])
+on conflict (id) do update set allowed_mime_types = excluded.allowed_mime_types;
 
 create policy team_files_select on storage.objects for select to authenticated
   using (bucket_id = 'team-files' and can_view_file(name));

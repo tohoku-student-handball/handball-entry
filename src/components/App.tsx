@@ -199,7 +199,7 @@ function Shell() {
       {store instanceof DemoStore && (
         <div className="demo-wrap no-print">
           <div className="demo-banner">
-            試作品（M2.5）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
+            試作品（M2.5・要項反映版）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
             上の大会名で「全日本」と「春季リーグ」を、「チーム担当者／地区学連／事務局」で役割を切り替えられます。
             <ConfirmButton
               className="btn link"
@@ -216,12 +216,14 @@ function Shell() {
       )}
       <main className="container">
         {crumbs.length > 0 && (
-          <nav className="crumb no-print">
-            {crumbs.slice(0, -1).map((c, i) => (
-              <a key={i} href={c.to}>
-                ‹ {c.label}
-              </a>
-            ))}
+          <nav className="crumb no-print" aria-label="現在の位置">
+            <div className="crumb-links">
+              {crumbs.slice(0, -1).reverse().map((c, i) => (
+                <a key={i} href={c.to} className={"back-btn" + (i === 0 ? " primary-back" : "")}>
+                  ← {c.label}に戻る
+                </a>
+              ))}
+            </div>
             <h1>{crumbs[crumbs.length - 1].label}</h1>
           </nav>
         )}

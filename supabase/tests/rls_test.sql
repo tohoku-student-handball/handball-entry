@@ -130,7 +130,7 @@ select test.expect_fail('他地区のチームの原本到着を記録する', $
 select test.login('region-tohoku@example.com');
 select test.expect_count('自地区のチームが見える', $q$select 1 from teams$q$, 1);
 select test.expect_count('自地区のエントリーが見える', $q$select 1 from entries$q$, 3);
-select test.expect_count('自地区の大学の名簿が見える', $q$select 1 from roster_people$q$, 3);
+select test.expect_count('自地区の大学の名簿が見える', $q$select 1 from roster_people where name not like '追加選手%'$q$, 3);
 select test.expect_count('自地区の写真が見える', $q$select 1 from storage.objects$q$, 2);
 select test.expect_fail('地区学連がエントリーを追加する',
   $q$insert into entries (team_id, person_id) values ('11111111-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001')$q$);
@@ -164,6 +164,7 @@ select test.expect_count('変更履歴に操作した人が記録される', $q$
 select test.login('team-a@example.com');
 insert into teams (id, tournament_id, university_id, gender, region_id)
 select '22222222-0000-0000-0000-000000000001', lg, 'aaaaaaaa-0000-0000-0000-000000000001', 'men', (select id from regions where tournament_id = lg) from ids;
+select test.expect_count('リーグの部は要項どおり4つ（男子1部・2部、女子A・B）', $q$select 1 from divisions$q$, 4);
 select test.expect_count('部は登録どおり「男子2部」に自動で入る',
   $q$select 1 from teams t join divisions d on d.id = t.division_id where t.id = '22222222-0000-0000-0000-000000000001' and d.name = '男子2部'$q$, 1);
 insert into entries (team_id, person_id, is_entry, number) values
@@ -173,7 +174,16 @@ insert into entries (team_id, person_id, is_entry, number) values
 select test.expect_count('同じ人に大会ごとの背番号（全日本7番・リーグ10番）',
   $q$select 1 from entries where person_id = 'c0000000-0000-0000-0000-000000000002' and number in (7, 10)$q$, 2);
 select test.expect_fail('チームが部を自分で変える', $q$update teams set division_id = null where id = '22222222-0000-0000-0000-000000000001'$q$);
+-- リーグは選手の人数制限なし（上限0）：30人エントリーしても提出できる
+insert into roster_people (university_id, gender, academic_year, kind, name)
+select 'aaaaaaaa-0000-0000-0000-000000000001', 'men', 2027, 'player', '追加選手' || g from generate_series(1, 30) g;
+insert into entries (team_id, person_id, is_entry, number)
+select '22222222-0000-0000-0000-000000000001', p.id, true, 40 + row_number() over (order by p.name)
+from roster_people p where p.name like '追加選手%';
+update roster_people set coach_license_type = 'コーチ3', coach_license_number = '12345678' where id = 'c0000000-0000-0000-0000-000000000001';
+select test.expect_count('役員の指導者資格を記録できる', $q$select 1 from roster_people where coach_license_type = 'コーチ3'$q$, 1);
 select submit_team('22222222-0000-0000-0000-000000000001');
+select test.expect_count('選手32人でも提出できる（人数制限なし）', $q$select 1 from teams where id = '22222222-0000-0000-0000-000000000001' and status = 'submitted'$q$, 1);
 
 \echo '--- 全日本の東北地区学連からは、リーグは見えない'
 select test.login('region-tohoku@example.com');
@@ -198,7 +208,7 @@ select set_config('app.trusted', '', false);
 set role authenticated;
 select test.login('team-a@example.com');
 update entries set number = 50 where team_id = '11111111-0000-0000-0000-000000000001';
-select test.expect_count('締切後は背番号を変更できない', $q$select 1 from entries where number = 50$q$, 0);
+select test.expect_count('締切後は背番号を変更できない', $q$select 1 from entries where number = 50 and team_id = '11111111-0000-0000-0000-000000000001'$q$, 0);
 select test.expect_fail('締切後に提出', $q$select submit_team('11111111-0000-0000-0000-000000000001')$q$);
 select test.expect_fail('チームが自分でロックを解除', $q$select unlock_team('11111111-0000-0000-0000-000000000001', now() + interval '1 day', 'x')$q$);
 select test.login('office@example.com');
@@ -206,7 +216,7 @@ select test.expect_fail('理由なしでロック解除', $q$select unlock_team(
 select unlock_team('11111111-0000-0000-0000-000000000001', now() + interval '1 day', '大学からの申し出により背番号を修正');
 select test.login('team-a@example.com');
 update entries set number = 50 where team_id = '11111111-0000-0000-0000-000000000001' and person_id = 'c0000000-0000-0000-0000-000000000002';
-select test.expect_count('ロック解除中は背番号を直せる', $q$select 1 from entries where number = 50$q$, 1);
+select test.expect_count('ロック解除中は背番号を直せる', $q$select 1 from entries where number = 50 and team_id = '11111111-0000-0000-0000-000000000001'$q$, 1);
 
 \echo '--- ログインしていない人'
 reset role;

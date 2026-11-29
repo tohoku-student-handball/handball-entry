@@ -4,6 +4,7 @@ import { useStore } from "@/lib/store";
 import { GENDER_LABEL, PAPER_STATUS_LABEL, type Team } from "@/lib/types";
 import { validateSubmission } from "@/lib/validation";
 import { Comments } from "./Comments";
+import { PdfUpload } from "./PdfUpload";
 import { Field, IssueList } from "./Field";
 import { href } from "./router";
 import { TeamSummary } from "./TeamSummary";
@@ -70,7 +71,10 @@ export function TeamReview({ team, as }: { team: Team; as: "region" | "office" }
 
       {f.paper && (
       <section className="card stack">
-        <h3>申込書の原本</h3>
+        <h3>{f.consentForm ? "大会参加承諾書" : "申込書の原本"}</h3>
+        {f.consentForm && (
+          <PdfUpload label="大会参加承諾書" value={store.assets(team.id).find((a) => a.kind === "consent")?.path ?? null} disabled onSave={async () => {}} />
+        )}
         <p>
           状態：<strong>{PAPER_STATUS_LABEL[team.paperStatus]}</strong>
         </p>
@@ -78,7 +82,7 @@ export function TeamReview({ team, as }: { team: Team; as: "region" | "office" }
           <a className="btn" href={href(as, "print", team.id)}>申込書を表示する</a>
           {submitted && team.paperStatus !== "received" && (
             <ActionButton className="btn" onClick={() => store.setPaperStatus(team.id, "received")}>
-              原本の到着を記録する
+              {f.consentForm ? "原本の受領を記録する" : "原本の到着を記録する"}
             </ActionButton>
           )}
           {team.paperStatus === "received" && (
@@ -116,7 +120,7 @@ function OfficeTools({ team }: { team: Team }) {
           checked={team.registrationConfirmed}
           onChange={(e) => store.setRegistrationConfirmed(team.id, e.target.checked)}
         />
-        <span>JHA・全日本学連の登録完了を確認した（JHA {team.jhaNumber || "未入力"}／学連 {team.studentFedNumber || "未入力"}）</span>
+        <span>JHA（日本ハンドボール協会）の登録完了を確認した（登録番号 {team.jhaNumber || "未入力"}）</span>
       </label>
 
       <div>

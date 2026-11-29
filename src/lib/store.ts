@@ -92,6 +92,7 @@ export interface TournamentPatch {
   entryDeadlineAt: string;
   limits: TournamentSettings["limits"];
   fees: TournamentSettings["fees"];
+  agreementText: string;
   features: Features;
 }
 

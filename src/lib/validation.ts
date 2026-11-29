@@ -106,6 +106,27 @@ export function validateMember(m: Member, s: TournamentSettings, f: Features = A
 }
 
 /** チーム全体のチェック（人数・背番号の重複・留学生・ベンチ・引率責任者） */
+/** 上限を超えているか（上限が 0 の項目は「制限なし」） */
+export function over(value: number, max: number) {
+  return max > 0 && value > max;
+}
+export function limitLabel(max: number) {
+  return max > 0 ? `${max}` : "制限なし";
+}
+
+/** エントリーの人数が上限を超えていないか（超えていたら保存させない） */
+export function entryLimitErrors(members: Member[], s: TournamentSettings): string[] {
+  const L = s.limits;
+  const entries = members.filter((m) => m.kind === "player" && m.isEntry).length;
+  const staff = members.filter((m) => m.kind === "staff").length;
+  const foreign = members.filter((m) => m.kind === "player" && m.isEntry && m.foreignStatus === "foreign").length;
+  const out: string[] = [];
+  if (over(entries, L.playerEntryMax)) out.push(`エントリー選手は${L.playerEntryMax}名までです（いま${entries}名）。`);
+  if (over(staff, L.staffMax)) out.push(`役員は${L.staffMax}名までです（いま${staff}名）。`);
+  if (over(foreign, L.foreignEntryMax)) out.push(`留学生のエントリーは${L.foreignEntryMax}名までです（いま${foreign}名）。`);
+  return out;
+}
+
 export function validateTeam(team: Team, members: Member[], s: TournamentSettings, f: Features = ALL_FEATURES): Issue[] {
   const issues: Issue[] = [];
   const L = s.limits;
@@ -113,10 +134,10 @@ export function validateTeam(team: Team, members: Member[], s: TournamentSetting
   const entries = players.filter((m) => m.isEntry);
   const staff = members.filter((m) => m.kind === "staff");
 
-  if (entries.length > L.playerEntryMax)
+  if (over(entries.length, L.playerEntryMax))
     issues.push({ level: "error", message: `エントリー選手が${entries.length}名です。${L.playerEntryMax}名以内にしてください（超えた分は「氏名のみ掲載」に変更）。` });
   if (entries.length === 0) issues.push({ level: "error", message: "エントリー選手が登録されていません。" });
-  if (staff.length > L.staffMax)
+  if (over(staff.length, L.staffMax))
     issues.push({ level: "error", message: `役員が${staff.length}名です。${L.staffMax}名以内にしてください。` });
   if (staff.length === 0) issues.push({ level: "error", message: "役員が登録されていません。" });
 
@@ -136,18 +157,18 @@ export function validateTeam(team: Team, members: Member[], s: TournamentSetting
 
   // 留学生
   const foreignEntries = entries.filter((p) => p.foreignStatus === "foreign");
-  if (foreignEntries.length > L.foreignEntryMax)
+  if (over(foreignEntries.length, L.foreignEntryMax))
     issues.push({ level: "error", message: `留学生のエントリーは${L.foreignEntryMax}名までです（現在${foreignEntries.length}名）。` });
   const foreignBench = foreignEntries.filter((p) => p.bench);
-  if (foreignBench.length > L.foreignGameEntryMax)
+  if (over(foreignBench.length, L.foreignGameEntryMax))
     issues.push({ level: "error", message: `留学生のゲームエントリー（ベンチ登録）は${L.foreignGameEntryMax}名までです（現在${foreignBench.length}名）。` });
 
   // ベンチ登録
   const benchPlayers = entries.filter((p) => p.bench);
   const benchStaff = staff.filter((p) => p.bench);
-  if (benchPlayers.length > L.benchPlayerMax)
+  if (over(benchPlayers.length, L.benchPlayerMax))
     issues.push({ level: "error", message: `ベンチ登録の選手は${L.benchPlayerMax}名までです（現在${benchPlayers.length}名）。` });
-  if (benchStaff.length > L.benchStaffMax)
+  if (over(benchStaff.length, L.benchStaffMax))
     issues.push({ level: "error", message: `ベンチ登録の役員は${L.benchStaffMax}名までです（現在${benchStaff.length}名）。` });
 
   // 引率責任者（届出がある大会のみ）
@@ -167,7 +188,6 @@ export function validateTeam(team: Team, members: Member[], s: TournamentSetting
   if (!team.contactName.trim() || !team.contactEmail.trim() || !team.contactPhone.trim())
     issues.push({ level: "error", field: "contact", message: "連絡担当者の氏名・電話・メールを入力してください。" });
   if (!team.jhaNumber.trim()) issues.push({ level: "error", field: "jha", message: "JHA（日本ハンドボール協会）のチーム登録番号を入力してください。" });
-  if (!team.studentFedNumber.trim()) issues.push({ level: "error", field: "fed", message: "全日本学連の登録番号を入力してください。" });
 
   for (const m of members) issues.push(...validateMember(m, s, f));
   return issues;
@@ -218,13 +238,29 @@ export function validateSubmission(
   s: TournamentSettings,
   f: Features = ALL_FEATURES,
 ): Issue[] {
-  return [...validateTeam(team, members, s, f), ...validateUniforms(uniforms), ...(f.pamphlet ? validateAssets(assets) : [])];
+  const consent: Issue[] =
+    f.consentForm && !assets.some((a) => a.kind === "consent")
+      ? [{ level: "error", field: "consent", message: "大会参加承諾書（PDF）を提出してください。未提出の大学は大会に参加できません。" }]
+      : [];
+  return [...validateTeam(team, members, s, f), ...validateUniforms(uniforms), ...(f.pamphlet ? validateAssets(assets) : []), ...consent];
 }
 
-/** 協賛企業名入りユニフォームの着種数と現地払いの金額 */
+/**
+ * 協賛企業名入りユニフォームの着種数と金額。
+ * per_kind：1着種ごと（全日本）／per_tournament：1着種でも該当すれば1大会あたり定額（東北学生リーグ）
+ */
 export function sponsorFee(uniforms: Uniform[], s: TournamentSettings) {
   const count = uniforms.filter((u) => u.sponsor).length;
-  return { count, amount: count * s.fees.sponsorUniform };
+  const perTournament = s.fees.sponsorMode === "per_tournament";
+  return { count, perTournament, amount: perTournament ? (count > 0 ? s.fees.sponsorUniform : 0) : count * s.fees.sponsorUniform };
+}
+
+/** 協賛企業名入りユニフォームの料金の説明文 */
+export function sponsorRule(s: TournamentSettings) {
+  const yen = s.fees.sponsorUniform.toLocaleString("ja-JP") + "円";
+  return s.fees.sponsorMode === "per_tournament"
+    ? `協賛企業名入りのユニフォームが1着種でもあれば、1大会あたり${yen}です（着種の数にかかわらず同じ金額）。`
+    : `協賛企業名入りのユニフォームは、1着種ごとに${yen}です。`;
 }
 
 /** チームが今、名簿などを変更できるか（データベースの team_is_editable と同じ判定） */

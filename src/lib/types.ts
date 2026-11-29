@@ -35,18 +35,29 @@ export interface Features {
   matches: boolean;
   /** 引率責任者の届出 */
   escort: boolean;
-  /** 紙の申込書（原本）の郵送 */
+  /** 書類の原本の提出（全日本：申込書の郵送／リーグ：大会参加承諾書の原本） */
   paper: boolean;
+  /** 大会参加承諾書（PDFの提出） */
+  consentForm: boolean;
+  /** 役員の指導者資格（種類・登録番号） */
+  coachLicense: boolean;
 }
-export const ALL_FEATURES: Features = { pamphlet: true, insurance: true, travel: true, matches: false, escort: true, paper: true };
+export const ALL_FEATURES: Features = {
+  pamphlet: true, insurance: true, travel: true, matches: false, escort: true, paper: true, consentForm: false, coachLicense: false,
+};
 export const FEATURE_LABEL: Record<keyof Features, string> = {
   pamphlet: "パンフレット（顔写真・集合写真・ロゴ）",
   insurance: "傷害保険",
   travel: "交通・宿泊・弁当",
   matches: "試合日程・結果・順位表",
   escort: "引率責任者の届出",
-  paper: "申込書原本の郵送",
+  paper: "書類の原本の提出（申込書・承諾書）",
+  consentForm: "大会参加承諾書（PDFの提出）",
+  coachLicense: "役員の指導者資格（種類・登録番号）",
 };
+
+/** 指導者資格の種類（JSPO・日本ハンドボール協会の公認資格） */
+export const COACH_LICENSES = ["スタートコーチ", "コーチ1", "コーチ2", "コーチ3", "コーチ4", "教師", "上級教師", "その他", "なし"] as const;
 
 /** 大会（全日本学生選手権・春季リーグなど） */
 export interface TournamentInfo {
@@ -105,7 +116,15 @@ export interface TournamentSettings {
     numberMin: number;
     numberMax: number;
   };
-  fees: { entry: number; insurancePerPerson: number; sponsorUniform: number };
+  fees: {
+    entry: number;
+    insurancePerPerson: number;
+    sponsorUniform: number;
+    /** 協賛企業名入りユニフォームの費用：per_kind＝1着種ごと／per_tournament＝該当すれば1大会あたり定額 */
+    sponsorMode: "per_kind" | "per_tournament";
+  };
+  /** 提出前に同意してもらう事項（空なら同意欄を出さない） */
+  agreementText: string;
   /** 成年年齢（未成年判定） */
   adultAge: number;
   images: { face: ImageRule; group: ImageRule; logo: ImageRule };
@@ -165,8 +184,8 @@ export interface Uniform {
   sponsor: boolean;
 }
 
-export type AssetKind = "group" | "logo";
-export const ASSET_LABEL: Record<AssetKind, string> = { group: "チーム集合写真", logo: "チームロゴ" };
+export type AssetKind = "group" | "logo" | "consent";
+export const ASSET_LABEL: Record<AssetKind, string> = { group: "チーム集合写真", logo: "チームロゴ", consent: "大会参加承諾書（PDF）" };
 export interface TeamAsset {
   id: string;
   teamId: string;
@@ -225,7 +244,6 @@ export interface Team {
   contactPhone: string;
   contactEmail: string;
   jhaNumber: string;
-  studentFedNumber: string;
   escort: Escort;
   comment: string;
   /** JHA・全日本学連の登録を事務局が確認した */
@@ -280,6 +298,9 @@ export interface RosterPerson {
   defaultTitle: string;
   /** 役員：学生かどうか */
   isStudent: boolean;
+  /** 役員：指導者資格の種類・登録番号 */
+  coachLicenseType: string;
+  coachLicenseNumber: string;
   photoKey: string | null;
   photoConsent: boolean;
   dopingConsentChecked: boolean;
@@ -328,6 +349,8 @@ export interface Member {
   title: string;
   /** 役員：学生かどうか（学生役員は保険加入必須） */
   isStudent: boolean;
+  coachLicenseType: string;
+  coachLicenseNumber: string;
   /** 役員（学生以外）：保険に任意加入するか */
   insuranceOptIn: boolean;
   /** 顔写真の保存場所 */
@@ -357,6 +380,8 @@ export function emptyPerson(universityId: string, gender: Gender, academicYear: 
     foreignStatus: "none",
     defaultTitle: kind === "staff" ? "監督" : "",
     isStudent: false,
+    coachLicenseType: "",
+    coachLicenseNumber: "",
     photoKey: null,
     photoConsent: false,
     dopingConsentChecked: false,
@@ -388,6 +413,8 @@ export function toMember(p: RosterPerson, e: Entry): Member {
     bench: e.bench,
     title: e.title || p.defaultTitle,
     isStudent: p.isStudent,
+    coachLicenseType: p.coachLicenseType,
+    coachLicenseNumber: p.coachLicenseNumber,
     insuranceOptIn: e.insuranceOptIn,
     photoKey: p.photoKey,
     photoConsent: p.photoConsent,
@@ -423,6 +450,8 @@ export function emptyMember(teamId: string, kind: MemberKind): Member {
     bench: false,
     title: kind === "staff" ? "監督" : "",
     isStudent: false,
+    coachLicenseType: "",
+    coachLicenseNumber: "",
     insuranceOptIn: false,
     photoKey: null,
     photoConsent: false,

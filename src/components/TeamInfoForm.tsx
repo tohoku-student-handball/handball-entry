@@ -54,9 +54,6 @@ export function TeamInfoForm({ team }: { team: Team }) {
         <Field label="JHA（日本ハンドボール協会）チーム登録番号" required issues={issues} field="jha" hint="登録が完了しているかは、事務局が確認します。">
           <input value={t.jhaNumber} onChange={(e) => set("jhaNumber", e.target.value)} inputMode="numeric" />
         </Field>
-        <Field label="全日本学連 登録番号" required issues={issues} field="fed">
-          <input value={t.studentFedNumber} onChange={(e) => set("studentFedNumber", e.target.value)} />
-        </Field>
       </section>
 
       {f.escort && (

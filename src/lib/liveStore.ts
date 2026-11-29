@@ -79,7 +79,6 @@ const teamFromRow = (r: Row): Team => ({
   contactPhone: str(r.contact_phone),
   contactEmail: str(r.contact_email),
   jhaNumber: str(r.jha_number),
-  studentFedNumber: str(r.student_fed_number),
   escort: { name: "", title: "", qualified: false, staffMemberId: null, ...((r.escort as object) ?? {}) },
   comment: str(r.comment),
   registrationConfirmed: !!r.registration_confirmed,
@@ -94,7 +93,6 @@ const teamToRow = (t: Team): Row => ({
   contact_phone: t.contactPhone,
   contact_email: t.contactEmail,
   jha_number: t.jhaNumber,
-  student_fed_number: t.studentFedNumber,
   escort: t.escort,
   comment: t.comment,
 });
@@ -118,6 +116,8 @@ const personFromRow = (r: Row): RosterPerson => ({
   foreignStatus: r.foreign_status as RosterPerson["foreignStatus"],
   defaultTitle: str(r.default_title),
   isStudent: !!r.is_student,
+  coachLicenseType: str(r.coach_license_type),
+  coachLicenseNumber: str(r.coach_license_number),
   photoKey: (r.photo_path as string) ?? null,
   photoConsent: !!r.photo_consent,
   dopingConsentChecked: !!r.doping_consent_checked,
@@ -142,6 +142,8 @@ const personToRow = (p: RosterPerson): Row => ({
   foreign_status: p.foreignStatus,
   default_title: p.defaultTitle,
   is_student: p.isStudent,
+  coach_license_type: p.coachLicenseType,
+  coach_license_number: p.coachLicenseNumber,
   photo_path: p.photoKey,
   photo_consent: p.photoConsent,
   doping_consent_checked: p.dopingConsentChecked,
@@ -365,9 +367,10 @@ export class LiveStore extends BaseStore implements DataStore {
   }
 
   private async upload(folder: string, blob: Blob) {
-    const png = blob.type === "image/png";
-    const path = `${folder}/${crypto.randomUUID()}.${png ? "png" : "jpg"}`;
-    const { error } = await this.client.storage.from(BUCKET).upload(path, blob, { contentType: png ? "image/png" : "image/jpeg", upsert: false });
+    const type = blob.type === "image/png" || blob.type === "application/pdf" ? blob.type : "image/jpeg";
+    const ext = { "image/png": "png", "application/pdf": "pdf", "image/jpeg": "jpg" }[type];
+    const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await this.client.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: false });
     fail(error);
     return path;
   }
@@ -482,7 +485,7 @@ export class LiveStore extends BaseStore implements DataStore {
     if (!p.name.trim()) throw new Error("大会名を入力してください。");
     const { data: cur, error: e1 } = await this.client.from("tournaments").select("settings").eq("id", this.snap.tournamentId).single();
     fail(e1);
-    const settings = { ...((cur as Row).settings as object), limits: p.limits, fees: p.fees };
+    const settings = { ...((cur as Row).settings as object), limits: p.limits, fees: p.fees, agreementText: p.agreementText };
     const { error } = await this.client
       .from("tournaments")
       .update({ name: p.name, short_name: p.shortName, start_date: p.startDate, entry_deadline: p.entryDeadlineAt, settings, features: p.features })

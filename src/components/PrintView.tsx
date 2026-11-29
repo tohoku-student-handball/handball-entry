@@ -48,7 +48,7 @@ export function PrintView({ team }: { team: Team }) {
           <tbody>
             <tr><th>大学名</th><td colSpan={3}>{uni?.name}</td></tr>
             <tr><th>チーム（男女）</th><td>{team.displayName}（{GENDER_LABEL[team.gender]}）</td><th>{division ? "部" : "所属地区"}</th><td>{division ? division.name : store.region(team.regionId)?.name}</td></tr>
-            <tr><th>JHA登録番号</th><td>{team.jhaNumber}</td><th>全日本学連登録番号</th><td>{team.studentFedNumber}</td></tr>
+            <tr><th>JHA登録番号</th><td colSpan={3}>{team.jhaNumber}</td></tr>
             <tr><th>連絡担当者</th><td>{team.contactName}</td><th>電話</th><td>{team.contactPhone}</td></tr>
             <tr><th>メール</th><td colSpan={3}>{team.contactEmail}</td></tr>
           </tbody>
@@ -56,10 +56,10 @@ export function PrintView({ team }: { team: Team }) {
 
         <h3 className="sheet-h">役員（{staff.length}名）</h3>
         <table className="form-table dense">
-          <thead><tr><th>役職</th><th>氏名</th><th>ふりがな</th><th>ベンチ</th>{f.insurance && <th>傷害保険</th>}</tr></thead>
+          <thead><tr><th>役職</th><th>氏名</th><th>ふりがな</th>{f.coachLicense && <th>指導者資格・登録番号</th>}{f.insurance && <th>傷害保険</th>}</tr></thead>
           <tbody>
             {staff.map((m) => (
-              <tr key={m.id}><td>{m.title}</td><td>{m.name}</td><td>{m.kana}</td><td className="c">{m.bench ? "○" : ""}</td>{f.insurance && <td className="c">{isInsured(m) ? "加入" : ""}</td>}</tr>
+              <tr key={m.id}><td>{m.title}</td><td>{m.name}</td><td>{m.kana}</td>{f.coachLicense && <td>{[m.coachLicenseType, m.coachLicenseNumber].filter(Boolean).join("　")}</td>}{f.insurance && <td className="c">{isInsured(m) ? "加入" : ""}</td>}</tr>
             ))}
           </tbody>
         </table>
@@ -67,14 +67,14 @@ export function PrintView({ team }: { team: Team }) {
         <h3 className="sheet-h">選手（エントリー {entries.length}名）</h3>
         <table className="form-table dense">
           <thead>
-            <tr><th>No.</th><th>氏名</th><th>ふりがな</th><th>学年</th><th>Pos</th><th>身長</th><th>体重</th><th>出身高校</th><th>区分</th><th>ベンチ</th></tr>
+            <tr><th>No.</th><th>氏名</th><th>ふりがな</th><th>学年</th><th>Pos</th><th>身長</th><th>体重</th><th>出身高校</th><th>区分</th></tr>
           </thead>
           <tbody>
             {entries.map((m) => (
               <tr key={m.id}>
                 <td className="c">{m.number}</td><td>{m.name}</td><td>{m.kana}</td><td className="c">{m.grade}</td><td className="c">{m.position}</td>
                 <td className="c">{m.heightCm}</td><td className="c">{m.weightKg}</td><td>{m.highSchool}</td>
-                <td className="c">{m.foreignStatus !== "none" ? FOREIGN_LABEL[m.foreignStatus] : ""}</td><td className="c">{m.bench ? "○" : ""}</td>
+                <td className="c">{m.foreignStatus !== "none" ? FOREIGN_LABEL[m.foreignStatus] : ""}</td>
               </tr>
             ))}
           </tbody>

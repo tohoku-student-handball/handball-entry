@@ -30,7 +30,6 @@ export function TeamSummary({ team }: { team: Team }) {
             <tr><th>{division ? "部" : "地区"}</th><td>{division ? division.name : store.region(team.regionId)?.name}</td></tr>
             <tr><th>連絡担当者</th><td>{team.contactName || "—"}／{team.contactPhone || "—"}／{team.contactEmail || "—"}</td></tr>
             <tr><th>JHA登録番号</th><td>{team.jhaNumber || "—"}{team.registrationConfirmed && <span className="tag ok-tag">事務局確認済</span>}</td></tr>
-            <tr><th>全日本学連 登録番号</th><td>{team.studentFedNumber || "—"}</td></tr>
             {f.escort && <tr>
               <th>引率責任者</th>
               <td>
@@ -48,7 +47,7 @@ export function TeamSummary({ team }: { team: Team }) {
         <h3>役員（{staff.length}名）</h3>
         <div className="table-wrap">
           <table className="grid-table">
-            <thead><tr>{f.pamphlet && <th>写真</th>}<th>役職</th><th>氏名</th><th>ふりがな</th><th>ベンチ</th>{f.insurance && <th>保険</th>}</tr></thead>
+            <thead><tr>{f.pamphlet && <th>写真</th>}<th>役職</th><th>氏名</th><th>ふりがな</th>{f.coachLicense && <th>指導者資格</th>}{f.insurance && <th>保険</th>}</tr></thead>
             <tbody>
               {staff.map((m) => (
                 <tr key={m.id}>
@@ -56,7 +55,7 @@ export function TeamSummary({ team }: { team: Team }) {
                   <td>{m.title}</td>
                   <td>{m.name}</td>
                   <td>{m.kana}</td>
-                  <td>{m.bench ? "○" : ""}</td>
+                  {f.coachLicense && <td>{m.coachLicenseType ? `${m.coachLicenseType}（${m.coachLicenseNumber || "番号未入力"}）` : "—"}</td>}
                   {f.insurance && <td>{isInsured(m) ? (m.isStudent ? "加入（学生）" : "加入") : "—"}</td>}
                 </tr>
               ))}
@@ -70,7 +69,7 @@ export function TeamSummary({ team }: { team: Team }) {
         <div className="table-wrap">
           <table className="grid-table">
             <thead>
-              <tr>{f.pamphlet && <th>写真</th>}<th>No.</th><th>氏名</th><th>ふりがな</th><th>学年</th><th>Pos</th><th>身長</th><th>体重</th><th>利き手</th><th>出身高校</th><th>学部</th><th>区分</th><th>ベンチ</th></tr>
+              <tr>{f.pamphlet && <th>写真</th>}<th>No.</th><th>氏名</th><th>ふりがな</th><th>学年</th><th>Pos</th><th>身長</th><th>体重</th><th>利き手</th><th>出身高校</th><th>学部</th><th>区分</th></tr>
             </thead>
             <tbody>
               {entries.map((m) => (
@@ -90,7 +89,6 @@ export function TeamSummary({ team }: { team: Team }) {
                     {m.foreignStatus !== "none" && FOREIGN_LABEL[m.foreignStatus]}
                     {isMinor(m, s) && <span className="tag">未成年{m.dopingConsentChecked ? "・同意書確認済" : "・同意書未確認"}</span>}
                   </td>
-                  <td>{m.bench ? "○" : ""}</td>
                 </tr>
               ))}
             </tbody>

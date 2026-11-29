@@ -16,10 +16,10 @@ const LIMIT_LABEL: Record<keyof TournamentPatch["limits"], string> = {
   numberMin: "背番号の最小",
   numberMax: "背番号の最大",
 };
-const FEE_LABEL: Record<keyof TournamentPatch["fees"], string> = {
+const FEE_LABEL: Record<"entry" | "insurancePerPerson" | "sponsorUniform", string> = {
   entry: "参加料（1チーム・円）",
   insurancePerPerson: "傷害保険料（1名・円）",
-  sponsorUniform: "協賛企業名入りユニフォーム（1着種・円）",
+  sponsorUniform: "協賛企業名入りユニフォームの費用（円）",
 };
 
 /** 日本時間の "YYYY-MM-DDTHH:mm"（日時入力欄用） */
@@ -40,12 +40,13 @@ export function TournamentSettingsPage() {
     entryDeadlineAt: s.entryDeadlineAt,
     limits: { ...s.limits },
     fees: { ...s.fees },
+    agreementText: s.agreementText,
     features: { ...tour.features },
   });
   const [deadline, setDeadline] = useState(toLocalInput(s.entryDeadlineAt));
   const [saved, setSaved] = useState(false);
   const setLimit = (k: keyof TournamentPatch["limits"], v: string) => setP({ ...p, limits: { ...p.limits, [k]: Number(v) } });
-  const setFee = (k: keyof TournamentPatch["fees"], v: string) => setP({ ...p, fees: { ...p.fees, [k]: Number(v) } });
+  const setFee = (k: keyof typeof FEE_LABEL, v: string) => setP({ ...p, fees: { ...p.fees, [k]: Number(v) } });
   const setFeature = (k: keyof Features, v: boolean) => setP({ ...p, features: { ...p.features, [k]: v } });
 
   return (
@@ -72,6 +73,7 @@ export function TournamentSettingsPage() {
 
       <section className="card">
         <h3>人数の上限</h3>
+        <p className="hint">「0」にした項目は<strong>制限なし</strong>になります（例：東北学生リーグの選手数）。</p>
         <div className="grid2">
           {(Object.keys(LIMIT_LABEL) as (keyof TournamentPatch["limits"])[]).map((k) => (
             <Field key={k} label={LIMIT_LABEL[k]}>
@@ -84,13 +86,26 @@ export function TournamentSettingsPage() {
       <section className="card">
         <h3>金額</h3>
         <div className="grid2">
-          {(Object.keys(FEE_LABEL) as (keyof TournamentPatch["fees"])[]).map((k) => (
+          {(Object.keys(FEE_LABEL) as (keyof typeof FEE_LABEL)[]).map((k) => (
             <Field key={k} label={FEE_LABEL[k]}>
               <input id={`set-fee-${k}`} type="number" inputMode="numeric" value={p.fees[k]} onChange={(e) => setFee(k, e.target.value)} />
             </Field>
           ))}
         </div>
+        <Field label="協賛企業名入りユニフォームの費用の数え方">
+          <select id="set-sponsor-mode" value={p.fees.sponsorMode} onChange={(e) => setP({ ...p, fees: { ...p.fees, sponsorMode: e.target.value as "per_kind" | "per_tournament" } })}>
+            <option value="per_kind">1着種ごと（全日本など）</option>
+            <option value="per_tournament">1着種でも該当すれば1大会あたり定額（東北学生リーグなど）</option>
+          </select>
+        </Field>
         {store.divisions().length > 0 && <p className="hint">部ごとに参加料を変える設定は、M3（入金管理）で追加します。</p>}
+      </section>
+
+      <section className="card">
+        <h3>提出前の同意事項</h3>
+        <Field label="同意してもらう内容" hint="ここに書いた内容が提出画面に表示され、チームが同意のチェックを入れないと提出できません。空にすると同意欄は出ません。">
+          <textarea id="set-agreement" rows={5} value={p.agreementText} onChange={(e) => setP({ ...p, agreementText: e.target.value })} />
+        </Field>
       </section>
 
       <section className="card">

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { toMessage, useStore } from "@/lib/store";
 import {
+  COACH_LICENSES,
   emptyPerson,
   FOREIGN_LABEL,
   HANDEDNESS,
@@ -132,6 +133,28 @@ export function PersonForm({
           </label>
         )}
       </section>
+
+      {!isPlayer && f.coachLicense && (
+        <section className="card">
+          <h3>指導者資格</h3>
+          <p className="hint">日本スポーツ協会・日本ハンドボール協会の公認指導者資格です。資格がない場合は「なし」を選んでください。</p>
+          <div className="grid2">
+            <Field label="資格の種類">
+              <select id="person-license-type" value={p.coachLicenseType} onChange={(e) => set("coachLicenseType", e.target.value)}>
+                <option value="">選択</option>
+                {COACH_LICENSES.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </Field>
+            {p.coachLicenseType && p.coachLicenseType !== "なし" && (
+              <Field label="登録番号" hint="登録証に書かれている番号">
+                <input id="person-license-number" value={p.coachLicenseNumber} inputMode="numeric" onChange={(e) => set("coachLicenseNumber", e.target.value)} />
+              </Field>
+            )}
+          </div>
+        </section>
+      )}
 
       {isPlayer && (
         <section className="card">

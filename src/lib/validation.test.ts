@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS as S } from "./settings";
 import { emptyMember, type Member, type Team } from "./types";
-import { ageOn, feeSummary, isEditable, validateAssets, validateMember, validateTeam, validateUniforms } from "./validation";
+import { ageOn, entryLimitErrors, feeSummary, isEditable, sponsorFee, validateAssets, validateMember, validateSubmission, validateTeam, validateUniforms } from "./validation";
 import type { Features, Uniform } from "./types";
 import { ALL_FEATURES } from "./types";
 
@@ -56,7 +56,6 @@ function team(over: Partial<Team> = {}): Team {
     contactPhone: "000",
     contactEmail: "a@example.com",
     jhaNumber: "1",
-    studentFedNumber: "2",
     escort: { name: "佐藤 花子", title: "教授", qualified: true, staffMemberId: null },
     comment: "",
     registrationConfirmed: false,
@@ -211,5 +210,34 @@ describe("リーグ戦（パンフレット・引率責任者なし）", () => {
     const t = team({ escort: { name: "", title: "", qualified: false, staffMemberId: null } });
     expect(errors(validateTeam(t, ms, S, LEAGUE)).filter((m) => m.includes("引率"))).toEqual([]);
     expect(errors(validateTeam(t, ms, S)).filter((m) => m.includes("引率")).length).toBe(1);
+  });
+});
+
+describe("東北学生リーグの要項に合わせた設定", () => {
+  const LS = { ...S, limits: { ...S.limits, staffMax: 5, playerEntryMax: 0, foreignEntryMax: 0, foreignGameEntryMax: 0 }, fees: { ...S.fees, sponsorUniform: 30000, sponsorMode: "per_tournament" as const } };
+  const LEAGUE: Features = { ...ALL_FEATURES, pamphlet: false, insurance: false, travel: false, matches: true, consentForm: true, coachLicense: true };
+  it("選手の上限0は制限なし：40名でもエラーにならない", () => {
+    const ms = [staff(), ...Array.from({ length: 40 }, (_, i) => player({ number: (i % 99) + 1 }))];
+    expect(entryLimitErrors(ms, LS)).toEqual([]);
+    expect(errors(validateTeam(team(), ms, LS, LEAGUE)).filter((m) => m.includes("名以内"))).toEqual([]);
+  });
+  it("役員は5名まで：6名で保存できない", () => {
+    const ms = [...Array.from({ length: 6 }, () => staff()), player()];
+    expect(entryLimitErrors(ms, LS).join()).toContain("役員は5名まで");
+  });
+  it("全日本はエントリー25名まで：26名で保存できない", () => {
+    const ms = [staff(), ...Array.from({ length: 26 }, (_, i) => player({ number: i + 1 }))];
+    expect(entryLimitErrors(ms, S).join()).toContain("25名まで");
+  });
+  it("協賛企業名入り：リーグは1着種でも4着種でも30,000円、全日本は1着種ごと", () => {
+    const u = (n: number): Uniform[] => Array.from({ length: n }, (_, i) => ({ id: "u" + i, teamId: "t1", use: "CP", tone: "dark", color: "赤", sponsor: true }));
+    expect(sponsorFee(u(1), LS).amount).toBe(30000);
+    expect(sponsorFee(u(4), LS).amount).toBe(30000);
+    expect(sponsorFee([], LS).amount).toBe(0);
+    expect(sponsorFee(u(2), S).amount).toBe(20000);
+  });
+  it("大会参加承諾書がないと提出できない", () => {
+    const ms = [staff(), player()];
+    expect(errors(validateSubmission(team(), ms, [], [], LS, LEAGUE)).join()).toContain("大会参加承諾書");
   });
 });

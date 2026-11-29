@@ -1,7 +1,7 @@
 "use client";
 import { useStore } from "@/lib/store";
 import { GENDER_LABEL, PAPER_STATUS_LABEL, type Team } from "@/lib/types";
-import { feeSummary, lockReason, sponsorFee, validateAssets, validateSubmission, validateUniforms } from "@/lib/validation";
+import { feeSummary, limitLabel, lockReason, sponsorFee, sponsorRule, validateAssets, validateSubmission, validateUniforms } from "@/lib/validation";
 import { Comments } from "./Comments";
 import { IssueList } from "./Field";
 import { href } from "./router";
@@ -99,11 +99,19 @@ export function TeamHome({ team }: { team: Team }) {
             to={href(g, "entry")}
             title="エントリー（この大会の背番号・ベンチ）"
             done={entryErrors === 0 && entries.length > 0 && staff.length > 0}
-            detail={`選手 ${entries.length}/${s.limits.playerEntryMax}名・役員 ${staff.length}/${s.limits.staffMax}名${f.pamphlet ? `・氏名のみ ${players.length - entries.length}名` : ""}${entryErrors ? `・要修正 ${entryErrors}件` : ""}`}
+            detail={`選手 ${entries.length}名（上限：${limitLabel(s.limits.playerEntryMax)}）・役員 ${staff.length}名（上限：${limitLabel(s.limits.staffMax)}）${f.pamphlet ? `・氏名のみ ${players.length - entries.length}名` : ""}${entryErrors ? `・要修正 ${entryErrors}件` : ""}`}
           />
           {f.pamphlet && <Todo to={href(g, "roster")} title="顔写真" done={photoMissing === 0} detail={photoMissing ? `未提出 ${photoMissing}名` : "そろっています"} />}
           <Todo to={href(g, "uniform")} title="ユニフォーム" done={uniformErrors === 0} detail={uniformErrors ? "CP用・GK用の濃色・淡色を登録してください" : `${uniforms.length}着種 登録済み`} />
           {f.pamphlet && <Todo to={href(g, "assets")} title="集合写真・ロゴ" done={assetErrors === 0} detail={assetErrors ? `未提出 ${assetErrors}件` : "そろっています"} />}
+          {f.consentForm && (
+            <Todo
+              to={href(g, "submit")}
+              title="大会参加承諾書（PDFの提出）"
+              done={assets.some((a) => a.kind === "consent")}
+              detail={assets.some((a) => a.kind === "consent") ? "提出済み" : "未提出（提出しないと参加できません）"}
+            />
+          )}
           <Todo
             to={href(g, "submit")}
             title={submitted ? (f.paper ? "提出内容・申込書の印刷" : "提出内容") : "最終確認・提出"}
@@ -143,7 +151,9 @@ export function TeamHome({ team }: { team: Team }) {
         </table>
         {sponsor.count > 0 && (
           <p className="notice">
-            協賛企業名入りユニフォーム：{sponsor.count}着種 × {yen(s.fees.sponsorUniform)} = {yen(sponsor.amount)}（振込ではなく、大会当日に現金でお支払いください）
+            協賛企業名入りユニフォーム（{sponsor.count}着種）：<strong>{yen(sponsor.amount)}</strong>
+            <br />
+            <span className="small">{sponsorRule(s)}振込ではなく、大会当日に現金でお支払いください。</span>
           </p>
         )}
         <p className="hint">
