@@ -4,6 +4,7 @@ import { useStore } from "@/lib/store";
 import { GENDER_LABEL, PAPER_STATUS_LABEL, type Team } from "@/lib/types";
 import { validateSubmission } from "@/lib/validation";
 import { Comments } from "./Comments";
+import { PaymentReview } from "./PaymentReview";
 import { PdfUpload } from "./PdfUpload";
 import { Field, IssueList } from "./Field";
 import { href } from "./router";
@@ -94,6 +95,7 @@ export function TeamReview({ team, as }: { team: Team; as: "region" | "office" }
       </section>
       )}
 
+      {(office || store.tournament().reviewFlow === "two_step") && <PaymentReview team={team} />}
       {office && <OfficeTools team={team} />}
       <Comments teamId={team.id} />
       <h2 className="section-title">申込内容</h2>

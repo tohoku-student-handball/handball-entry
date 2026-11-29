@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: TournamentSettings = {
   fees: { entry: 75000, insurancePerPerson: 500, sponsorUniform: 10000, sponsorMode: "per_kind" },
   agreementText: "",
   lateAddUntil: "",
+  paymentDeadline: "",
   adultAge: 18,
   images: {
     face,

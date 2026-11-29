@@ -27,6 +27,7 @@ drop policy if exists team_files_update on storage.objects;
 drop policy if exists team_files_delete on storage.objects;
 
 drop table if exists public.audit_logs cascade;
+drop table if exists public.payments cascade;
 drop table if exists public.review_comments cascade;
 drop table if exists public.team_assets cascade;
 drop table if exists public.uniforms cascade;
@@ -70,6 +71,9 @@ drop function if exists public.review_team(uuid, text, text) cascade;
 drop function if exists public.unlock_team(uuid, timestamptz, text) cascade;
 drop function if exists public.set_paper_status(uuid, text) cascade;
 drop function if exists public.bootstrap_office(uuid, text, text) cascade;
+drop function if exists public.can_review_payment(uuid) cascade;
+drop function if exists public.payments_before_write() cascade;
+drop function if exists public.review_payment(uuid, text, int, text) cascade;
 
 -- ---------------------------------------------------------------------
 -- 1. 表
@@ -271,6 +275,25 @@ create table public.review_comments (
 );
 create index review_comments_team on public.review_comments (team_id, created_at);
 
+-- 参加費の入金（1チーム1件）。チームが振込を報告し、地区学連（全日本）または主催者（リーグ）が確認する
+create table public.payments (
+  id uuid primary key default gen_random_uuid(),
+  team_id uuid not null unique references public.teams on delete cascade,
+  -- unpaid：未入金／reported：確認中（チームが報告済み）／confirmed：入金確認済／problem：要確認（金額違いなど）
+  status text not null default 'unpaid' check (status in ('unpaid', 'reported', 'confirmed', 'problem')),
+  amount_paid int,
+  paid_on date,
+  payer_name text not null default '',
+  -- 振込控え（画像またはPDF）：team-files/{チームID}/receipt-…
+  receipt_path text,
+  -- 確認した時点の請求額と、確認者のメモ
+  amount_due int,
+  reviewer_note text not null default '',
+  reviewed_by text,
+  reviewed_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
 create table public.audit_logs (
   id bigint generated always as identity primary key,
   at timestamptz not null default now(),
@@ -407,9 +430,21 @@ language sql stable security definer set search_path = public as $$
     else false end
 $$;
 
+-- 入金を確認できるか（全日本：その地区の地区学連か事務局／リーグ：主催者）
+create function public.can_review_payment(team uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from teams tm where tm.id = team and is_office(tm.tournament_id))
+      or exists (select 1 from teams tm join tournaments t on t.id = tm.tournament_id
+                 where tm.id = team and t.review_flow = 'two_step' and is_region_user(team))
+$$;
+
 create function public.can_edit_file(p text) returns boolean
 language sql stable security definer set search_path = public as $$
   select case
+    -- 振込控えは、提出後・締切後でもチームが出せる（入金確認済みになるまで）
+    when split_part(p, '/', 2) like 'receipt-%' and exists (select 1 from teams where id = uuid_from_path(p)) then
+      is_team_user(uuid_from_path(p)) and not exists (select 1 from payments where team_id = uuid_from_path(p) and status = 'confirmed')
+      or exists (select 1 from teams tm where tm.id = uuid_from_path(p) and is_office(tm.tournament_id))
     when exists (select 1 from teams where id = uuid_from_path(p)) then can_edit_team(uuid_from_path(p))
     when exists (select 1 from universities where id = uuid_from_path(p)) then exists (
       select 1 from memberships m where m.email = current_email() and m.role = 'team' and m.university_id = uuid_from_path(p))
@@ -552,6 +587,35 @@ end
 $$;
 create trigger entries_progress after insert or update on public.entries for each row execute function public.mark_team_in_progress();
 
+-- 入金の報告：チームが書けるのは振込の内容だけ。状態は自動で「確認中」になる。確認済みのあとは変えられない
+create function public.payments_before_write() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('app.trusted', true), '') = 'on' then
+    new.updated_at := now();
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.status = 'confirmed' then
+    raise exception '入金確認済みのため変更できません。変更が必要な場合は確認者にご連絡ください。';
+  end if;
+  if tg_op = 'UPDATE' then
+    new.amount_due := old.amount_due;
+    new.reviewer_note := old.reviewer_note;
+    new.reviewed_by := old.reviewed_by;
+    new.reviewed_at := old.reviewed_at;
+  else
+    new.amount_due := null;
+    new.reviewer_note := '';
+    new.reviewed_by := null;
+    new.reviewed_at := null;
+  end if;
+  new.status := case when new.amount_paid is not null and new.paid_on is not null then 'reported' else 'unpaid' end;
+  new.updated_at := now();
+  return new;
+end
+$$;
+create trigger payments_write before insert or update on public.payments for each row execute function public.payments_before_write();
+
 -- 変更履歴
 create function public.write_audit_log() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -576,6 +640,7 @@ create trigger audit_uniforms after insert or update or delete on public.uniform
 create trigger audit_team_assets after insert or update or delete on public.team_assets for each row execute function public.write_audit_log();
 create trigger audit_memberships after insert or update or delete on public.memberships for each row execute function public.write_audit_log();
 create trigger audit_review_comments after insert on public.review_comments for each row execute function public.write_audit_log();
+create trigger audit_payments after insert or update or delete on public.payments for each row execute function public.write_audit_log();
 
 -- ---------------------------------------------------------------------
 -- 4. 行レベルセキュリティ（RLS）：誰がどの行を見られる・変えられるか
@@ -594,11 +659,16 @@ alter table public.uniforms enable row level security;
 alter table public.team_assets enable row level security;
 alter table public.review_comments enable row level security;
 alter table public.audit_logs enable row level security;
+alter table public.payments enable row level security;
 
 create policy tournaments_select on public.tournaments for select to authenticated using (is_tournament_member(id));
 create policy tournaments_update on public.tournaments for update to authenticated using (is_office(id)) with check (is_office(id));
 create policy regions_select on public.regions for select to authenticated using (is_tournament_member(tournament_id));
 create policy regions_write on public.regions for all to authenticated using (is_office(tournament_id)) with check (is_office(tournament_id));
+-- 地区学連は、自分の地区の振込口座を登録できる
+create policy regions_update_own on public.regions for update to authenticated
+  using (exists (select 1 from memberships m where m.email = current_email() and m.role = 'region' and m.region_id = regions.id))
+  with check (exists (select 1 from memberships m where m.email = current_email() and m.role = 'region' and m.region_id = regions.id));
 create policy divisions_select on public.divisions for select to authenticated using (is_tournament_member(tournament_id));
 create policy divisions_write on public.divisions for all to authenticated using (is_office(tournament_id)) with check (is_office(tournament_id));
 
@@ -654,6 +724,11 @@ create policy assets_delete on public.team_assets for delete to authenticated us
 
 create policy comments_select on public.review_comments for select to authenticated using (can_view_team(team_id));
 create policy audit_select on public.audit_logs for select to authenticated using (is_any_office());
+
+-- 入金：見られるのはチームを見られる人。チームは自分の振込を報告できる（確認は関数 review_payment から）
+create policy payments_select on public.payments for select to authenticated using (can_view_team(team_id));
+create policy payments_insert on public.payments for insert to authenticated with check (is_team_user(team_id));
+create policy payments_update on public.payments for update to authenticated using (is_team_user(team_id)) with check (is_team_user(team_id));
 
 -- ---------------------------------------------------------------------
 -- 5. 提出・承認・差し戻し・ロック解除（専用の関数）
@@ -798,6 +873,25 @@ begin
   perform set_config('app.trusted', 'on', true);
   update teams set paper_status = p_status where id = p_team;
   perform set_config('app.trusted', '', true);
+end
+$$;
+
+-- 入金の確認：confirmed（入金確認済）／problem（要確認：メモ必須）／unpaid（未入金に戻す）
+create function public.review_payment(p_team uuid, p_status text, p_amount_due int, p_note text default '') returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not can_review_payment(p_team) then raise exception '入金を確認する権限がありません。'; end if;
+  if p_status not in ('confirmed', 'problem', 'unpaid', 'reported') then raise exception '不明な状態です：%', p_status; end if;
+  if p_status = 'problem' and coalesce(trim(p_note), '') = '' then raise exception '要確認の理由（例：金額が1,000円不足）を入力してください。'; end if;
+  perform set_config('app.trusted', 'on', true);
+  insert into payments (team_id, status, amount_due, reviewer_note, reviewed_by, reviewed_at)
+  values (p_team, p_status, p_amount_due, coalesce(p_note, ''), current_email(), now())
+  on conflict (team_id) do update set status = excluded.status, amount_due = excluded.amount_due,
+    reviewer_note = excluded.reviewer_note, reviewed_by = excluded.reviewed_by, reviewed_at = excluded.reviewed_at;
+  perform set_config('app.trusted', '', true);
+  insert into review_comments (team_id, author_email, author_role, action, body)
+  values (p_team, current_email(), case when exists (select 1 from teams tm where tm.id = p_team and is_office(tm.tournament_id)) then 'office' else 'region' end,
+          'note', case p_status when 'confirmed' then '入金を確認しました' when 'problem' then '入金に要確認：' || p_note when 'unpaid' then '入金の状態を未入金に戻しました' else '入金を確認中に戻しました' end);
 end
 $$;
 

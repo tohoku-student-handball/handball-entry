@@ -11,6 +11,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { DEFAULT_SETTINGS } from "./settings";
 import type {
   AssetKind,
+  BankAccount,
+  Payment,
+  PaymentStatus,
   Division,
   Entry,
   Features,
@@ -53,6 +56,15 @@ export interface Snapshot {
   uniforms: Uniform[];
   assets: TeamAsset[];
   comments: ReviewComment[];
+  payments: Payment[];
+}
+
+/** チームが報告する振込の内容 */
+export interface PaymentReport {
+  amountPaid: number;
+  paidOn: string;
+  payerName: string;
+  receiptPath: string | null;
 }
 
 export function emptySnapshot(): Snapshot {
@@ -73,6 +85,7 @@ export function emptySnapshot(): Snapshot {
     uniforms: [],
     assets: [],
     comments: [],
+    payments: [],
   };
 }
 
@@ -94,6 +107,7 @@ export interface TournamentPatch {
   fees: TournamentSettings["fees"];
   agreementText: string;
   lateAddUntil: string;
+  paymentDeadline: string;
   features: Features;
 }
 
@@ -131,6 +145,7 @@ export interface DataStore {
   uniforms(teamId: string): Uniform[];
   assets(teamId: string): TeamAsset[];
   comments(teamId: string): ReviewComment[];
+  payment(teamId: string): Payment | undefined;
 
   // ---- 大会の切り替え ----
   selectTournament(id: string): Promise<void>;
@@ -159,6 +174,13 @@ export interface DataStore {
   unlock(teamId: string, untilIso: string | null, reason: string): Promise<void>;
   setPaperStatus(teamId: string, status: Team["paperStatus"]): Promise<void>;
   setRegistrationConfirmed(teamId: string, confirmed: boolean): Promise<void>;
+
+  // ---- 参加費の入金 ----
+  putReceipt(teamId: string, file: Blob): Promise<string>;
+  reportPayment(teamId: string, report: PaymentReport): Promise<void>;
+  reviewPayment(teamId: string, status: PaymentStatus, amountDue: number, note: string): Promise<void>;
+  saveRegionBank(regionId: string, bank: BankAccount): Promise<void>;
+  saveDivisionFee(divisionId: string, fee: number | null): Promise<void>;
 
   // ---- 事務局（主催者） ----
   saveTournament(patch: TournamentPatch): Promise<void>;
@@ -288,6 +310,9 @@ export abstract class BaseStore {
   }
   assets(teamId: string) {
     return this.snap.assets.filter((a) => a.teamId === teamId);
+  }
+  payment(teamId: string) {
+    return this.snap.payments.find((p) => p.teamId === teamId);
   }
   comments(teamId: string) {
     return this.snap.comments.filter((c) => c.teamId === teamId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));

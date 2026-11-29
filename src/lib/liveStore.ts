@@ -5,10 +5,13 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_SETTINGS } from "./settings";
-import { BaseStore, emptySnapshot, type DataStore, type NewMembership, type TournamentPatch } from "./store";
+import { BaseStore, emptySnapshot, type DataStore, type NewMembership, type PaymentReport, type TournamentPatch } from "./store";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabaseConfig";
 import type {
   AssetKind,
+  BankAccount,
+  Payment,
+  PaymentStatus,
   Division,
   Entry,
   Features,
@@ -24,7 +27,7 @@ import type {
   TournamentUniversity,
   Uniform,
 } from "./types";
-import { ALL_FEATURES } from "./types";
+import { ALL_FEATURES, EMPTY_BANK } from "./types";
 
 const BUCKET = "team-files";
 const CURRENT_KEY = "handball-entry-current-tournament";
@@ -311,7 +314,10 @@ export class LiveStore extends BaseStore implements DataStore {
     s.allMemberships = memberships.filter((m) => m.tournamentId === tid);
 
     const [regions, divisions, universities, tus, teams, roster] = await Promise.all([
-      this.all("regions", (r): Region => ({ id: str(r.id), code: str(r.code), name: str(r.name), sortOrder: Number(r.sort_order) }), ["tournament_id", tid]),
+      this.all("regions", (r): Region => ({
+        id: str(r.id), code: str(r.code), name: str(r.name), sortOrder: Number(r.sort_order),
+        bankAccount: { ...EMPTY_BANK, ...((r.bank_account as Partial<BankAccount>) ?? {}) },
+      }), ["tournament_id", tid]),
       this.all("divisions", (r): Division => ({ id: str(r.id), gender: r.gender as Gender, name: str(r.name), sortOrder: Number(r.sort_order), entryFee: num(r.entry_fee) }), ["tournament_id", tid]),
       this.all("universities", (r) => ({ id: str(r.id), name: str(r.name), kana: str(r.kana) })),
       this.all("tournament_universities", (r): TournamentUniversity => ({
@@ -323,15 +329,20 @@ export class LiveStore extends BaseStore implements DataStore {
     ]);
     const teamIds = new Set(teams.map((t) => t.id));
     const inTeams = <X extends { teamId: string }>(xs: X[]) => xs.filter((x) => teamIds.has(x.teamId));
-    const [entries, uniforms, assets, comments] = await Promise.all([
+    const [entries, uniforms, assets, comments, payments] = await Promise.all([
       this.all("entries", entryFromRow),
       this.all("uniforms", (r): Uniform => ({ id: str(r.id), teamId: str(r.team_id), use: r.use as Uniform["use"], color: str(r.color), tone: r.tone as Uniform["tone"], sponsor: !!r.sponsor })),
       this.all("team_assets", (r): TeamAsset => ({ id: str(r.id), teamId: str(r.team_id), kind: r.kind as AssetKind, path: str(r.path), width: num(r.width), height: num(r.height) })),
       this.all("review_comments", (r): ReviewComment => ({ id: str(r.id), teamId: str(r.team_id), authorEmail: str(r.author_email), authorRole: str(r.author_role), action: r.action as ReviewComment["action"], body: str(r.body), createdAt: str(r.created_at) })),
+      this.all("payments", (r): Payment => ({
+        teamId: str(r.team_id), status: r.status as Payment["status"], amountPaid: num(r.amount_paid), paidOn: str(r.paid_on),
+        payerName: str(r.payer_name), receiptPath: (r.receipt_path as string) ?? null, amountDue: num(r.amount_due),
+        reviewerNote: str(r.reviewer_note), reviewedBy: (r.reviewed_by as string) ?? null, reviewedAt: (r.reviewed_at as string) ?? null,
+      })),
     ]);
     Object.assign(s, {
       regions, divisions, universities, tournamentUniversities: tus, teams, roster,
-      entries: inTeams(entries), uniforms: inTeams(uniforms), assets: inTeams(assets), comments: inTeams(comments),
+      entries: inTeams(entries), uniforms: inTeams(uniforms), assets: inTeams(assets), comments: inTeams(comments), payments: inTeams(payments),
     });
     this.setSnapshot(s);
   }
@@ -485,13 +496,40 @@ export class LiveStore extends BaseStore implements DataStore {
     this.replaceTeam(data as Row);
   }
 
+  // ---- 参加費の入金 ----
+
+  async putReceipt(teamId: string, file: Blob) {
+    const type = file.type === "image/png" || file.type === "application/pdf" ? file.type : "image/jpeg";
+    const ext = { "image/png": "png", "application/pdf": "pdf", "image/jpeg": "jpg" }[type];
+    const path = `${teamId}/receipt-${crypto.randomUUID()}.${ext}`;
+    fail((await this.client.storage.from(BUCKET).upload(path, file, { contentType: type, upsert: false })).error);
+    return path;
+  }
+  async reportPayment(teamId: string, r: PaymentReport) {
+    const row = { team_id: teamId, amount_paid: r.amountPaid, paid_on: r.paidOn || null, payer_name: r.payerName, receipt_path: r.receiptPath };
+    fail((await this.client.from("payments").upsert(row, { onConflict: "team_id" })).error);
+    await this.refresh();
+  }
+  async reviewPayment(teamId: string, status: PaymentStatus, amountDue: number, note: string) {
+    fail((await this.client.rpc("review_payment", { p_team: teamId, p_status: status, p_amount_due: amountDue, p_note: note })).error);
+    await this.refresh();
+  }
+  async saveRegionBank(regionId: string, bank: BankAccount) {
+    fail((await this.client.from("regions").update({ bank_account: bank }).eq("id", regionId)).error);
+    await this.refresh();
+  }
+  async saveDivisionFee(divisionId: string, fee: number | null) {
+    fail((await this.client.from("divisions").update({ entry_fee: fee }).eq("id", divisionId)).error);
+    await this.refresh();
+  }
+
   // ---- 事務局（主催者） ----
 
   async saveTournament(p: TournamentPatch) {
     if (!p.name.trim()) throw new Error("大会名を入力してください。");
     const { data: cur, error: e1 } = await this.client.from("tournaments").select("settings").eq("id", this.snap.tournamentId).single();
     fail(e1);
-    const settings = { ...((cur as Row).settings as object), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil };
+    const settings = { ...((cur as Row).settings as object), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil, paymentDeadline: p.paymentDeadline };
     const { error } = await this.client
       .from("tournaments")
       .update({ name: p.name, short_name: p.shortName, start_date: p.startDate, entry_deadline: p.entryDeadlineAt, settings, features: p.features })

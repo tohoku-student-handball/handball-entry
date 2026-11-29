@@ -10,6 +10,7 @@ import { EntryPage } from "./EntryPage";
 import { Login, NotRegistered } from "./Login";
 import { OfficeDashboard } from "./OfficeDashboard";
 import { OfficeUsers } from "./OfficeUsers";
+import { PaymentPage } from "./PaymentPage";
 import { PersonForm } from "./PersonForm";
 import { PrintView } from "./PrintView";
 import { RegionList } from "./RegionList";
@@ -29,6 +30,7 @@ const TEAM_TITLES: Record<string, string> = {
   uniform: "ユニフォーム",
   assets: "集合写真・ロゴ",
   submit: "最終確認・提出",
+  payment: "参加費の振込",
   print: "申込書の印刷",
 };
 
@@ -126,6 +128,7 @@ function Shell() {
     else if (section === "uniform") body = <UniformForm key={team.id} team={team} />;
     else if (section === "assets" && f.pamphlet) body = <AssetsPage team={team} />;
     else if (section === "submit") body = <SubmitPage team={team} />;
+    else if (section === "payment") body = <PaymentPage key={team.id} team={team} />;
     else if (section === "print") body = <PrintView team={team} />;
     else body = <TeamHome team={team} />;
     if (section && TEAM_TITLES[section]) {
@@ -199,7 +202,7 @@ function Shell() {
       {store instanceof DemoStore && (
         <div className="demo-wrap no-print">
           <div className="demo-banner">
-            試作品（M2.5・要項反映版）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
+            試作品（M3：参加費・入金まで）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
             上の大会名で「全日本」と「春季リーグ」を、「チーム担当者／地区学連／事務局」で役割を切り替えられます。
             <ConfirmButton
               className="btn link"

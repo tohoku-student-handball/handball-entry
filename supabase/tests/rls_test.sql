@@ -160,6 +160,51 @@ select review_team('11111111-0000-0000-0000-000000000001', 'confirm');
 select test.expect_count('事務局確認済', $q$select 1 from teams where status = 'office_confirmed'$q$, 1);
 select test.expect_count('変更履歴に操作した人が記録される', $q$select 1 from audit_logs where actor_email = 'team-a@example.com' limit 1$q$, 1);
 
+\echo '--- 全日本：参加費の振込報告と入金確認'
+select test.login('team-a@example.com');
+insert into storage.objects (bucket_id, name) values ('team-files', '11111111-0000-0000-0000-000000000001/receipt-1.jpg');
+select test.expect_count('提出・確認済みのあとでも振込控えを出せる', $q$select 1 from storage.objects where name like '%receipt-1.jpg'$q$, 1);
+insert into payments (team_id, amount_paid, paid_on, payer_name, receipt_path, status)
+values ('11111111-0000-0000-0000-000000000001', 77000, '2027-09-20', 'トウホクテストダイガク', '11111111-0000-0000-0000-000000000001/receipt-1.jpg', 'confirmed');
+select test.expect_count('チームが報告すると「確認中」になる（自分で確認済にはできない）', $q$select 1 from payments where status = 'reported'$q$, 1);
+update payments set status = 'confirmed' where team_id = '11111111-0000-0000-0000-000000000001';
+select test.expect_count('チームが状態を確認済に書き換えても確認中のまま', $q$select 1 from payments where status = 'reported'$q$, 1);
+select test.expect_fail('チームが入金を確認する', $q$select review_payment('11111111-0000-0000-0000-000000000001', 'confirmed', 77000)$q$);
+
+select test.login('team-b@example.com');
+select test.expect_count('他大学の入金は見えない', $q$select 1 from payments$q$, 0);
+select test.expect_fail('他大学に振込控えを出す',
+  $q$insert into storage.objects (bucket_id, name) values ('team-files', '11111111-0000-0000-0000-000000000001/receipt-x.jpg')$q$);
+select test.expect_fail('他大学の入金を報告する',
+  $q$insert into payments (team_id, amount_paid, paid_on) values ('11111111-0000-0000-0000-000000000001', 1, '2027-09-01')$q$);
+
+select test.login('region-kanto@example.com');
+select test.expect_fail('他地区の入金を確認する', $q$select review_payment('11111111-0000-0000-0000-000000000001', 'confirmed', 77000)$q$);
+
+select test.login('region-tohoku@example.com');
+select test.expect_count('自地区の振込控えが見える', $q$select 1 from storage.objects where name like '%receipt-1.jpg'$q$, 1);
+select test.expect_fail('理由なしで要確認にする', $q$select review_payment('11111111-0000-0000-0000-000000000001', 'problem', 77500, '')$q$);
+select review_payment('11111111-0000-0000-0000-000000000001', 'problem', 77500, '500円不足しています');
+select test.expect_count('要確認とメモが記録される', $q$select 1 from payments where status = 'problem' and reviewer_note like '500円%'$q$, 1);
+update regions set bank_account = '{"bank":"七十七銀行"}'::jsonb where code = 'tohoku';
+select test.expect_count('地区学連は自地区の口座を登録できる', $q$select 1 from regions where bank_account ->> 'bank' = '七十七銀行'$q$, 1);
+update regions set bank_account = '{"bank":"x"}'::jsonb where code = 'kanto';
+select test.expect_count('他地区の口座は変えられない', $q$select 1 from regions where bank_account ->> 'bank' = 'x'$q$, 0);
+
+select test.login('team-a@example.com');
+update payments set amount_paid = 77500, paid_on = '2027-09-25' where team_id = '11111111-0000-0000-0000-000000000001';
+select test.expect_count('差額を払って報告し直すと確認中に戻る', $q$select 1 from payments where status = 'reported' and amount_paid = 77500$q$, 1);
+
+select test.login('region-tohoku@example.com');
+select review_payment('11111111-0000-0000-0000-000000000001', 'confirmed', 77500);
+select test.expect_count('入金確認済', $q$select 1 from payments where status = 'confirmed' and amount_due = 77500$q$, 1);
+
+select test.login('team-a@example.com');
+select test.expect_fail('確認済みのあとにチームが変更する',
+  $q$update payments set amount_paid = 1 where team_id = '11111111-0000-0000-0000-000000000001'$q$);
+select test.expect_fail('確認済みのあとに振込控えを差し替える',
+  $q$insert into storage.objects (bucket_id, name) values ('team-files', '11111111-0000-0000-0000-000000000001/receipt-2.jpg')$q$);
+
 \echo '--- 春季リーグ：チームAの申込（同じ名簿から、別の背番号で）'
 select test.login('team-a@example.com');
 insert into teams (id, tournament_id, university_id, gender, region_id)
@@ -215,6 +260,7 @@ select test.expect_count('提出後に既存の選手を外せない', $q$select
 select test.login('region-tohoku@example.com');
 select test.expect_count('リーグのチームは見えない', $q$select 1 from teams where id = '22222222-0000-0000-0000-000000000001'$q$, 0);
 select test.expect_fail('リーグのチームを承認する', $q$select review_team('22222222-0000-0000-0000-000000000001', 'approve')$q$);
+select test.expect_fail('全日本の地区学連がリーグの入金を確認する', $q$select review_payment('22222222-0000-0000-0000-000000000001', 'confirmed', 25000)$q$);
 
 \echo '--- リーグの主催者（東北学連）'
 select test.login('league-office@example.com');
@@ -222,6 +268,8 @@ select test.expect_count('リーグのチームだけが見える', $q$select 1 
 select test.expect_count('全日本の所属者は見えない（リーグの所属だけ）', $q$select 1 from memberships where tournament_id = (select nat from ids)$q$, 0);
 select review_team('22222222-0000-0000-0000-000000000001', 'approve');
 select test.expect_count('1段階の承認で「事務局確認済」になる', $q$select 1 from teams where status = 'office_confirmed'$q$, 1);
+select review_payment('22222222-0000-0000-0000-000000000001', 'confirmed', 25000);
+select test.expect_count('リーグの入金は主催者が確認できる', $q$select 1 from payments p join teams t on t.id = p.team_id where p.status = 'confirmed' and p.team_id = '22222222-0000-0000-0000-000000000001'$q$, 1);
 select test.expect_fail('全日本の大会設定を変える（0件でなく拒否）',
   $q$do $d$ begin update tournaments set name = 'x' where id = (select nat from ids); if not found then raise exception '更新されなかった'; end if; end $d$$q$);
 

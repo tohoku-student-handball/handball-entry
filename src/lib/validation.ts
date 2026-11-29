@@ -285,3 +285,23 @@ export function lockReason(team: Team, s: TournamentSettings, now: Date = new Da
     return "承認済みのため変更できません。変更が必要な場合は大会事務局にご連絡ください。";
   return "申込締切を過ぎたため変更できません。変更が必要な場合は大会事務局にご連絡ください。";
 }
+
+/** 全角カタカナに直す（ひらがな・半角カタカナ・英数字の混在に対応しない簡易版） */
+function toKatakana(s: string) {
+  return s.replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/[\s　]/g, "");
+}
+
+/**
+ * 振込名義のルール：必ず大学名。男女とも参加する場合は、末尾に「ダンシ」「ジョシ」を付ける。
+ * 例：トウホクガクインダイガクダンシ
+ */
+export function transferName(universityKana: string, gender: "men" | "women", bothGenders: boolean) {
+  const base = toKatakana(universityKana);
+  return bothGenders ? base + (gender === "men" ? "ダンシ" : "ジョシ") : base;
+}
+
+/** 振込額と請求額の差（正：多い、負：不足） */
+export function paymentDiff(due: number, paid: number | null) {
+  if (paid === null) return null;
+  return paid - due;
+}

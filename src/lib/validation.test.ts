@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS as S } from "./settings";
 import { emptyMember, type Member, type Team } from "./types";
-import { ageOn, entryLimitErrors, feeSummary, isEditable, sponsorFee, validateAssets, validateMember, validateSubmission, validateTeam, validateUniforms } from "./validation";
+import { ageOn, entryLimitErrors, paymentDiff, transferName, feeSummary, isEditable, sponsorFee, validateAssets, validateMember, validateSubmission, validateTeam, validateUniforms } from "./validation";
 import type { Features, Uniform } from "./types";
 import { ALL_FEATURES } from "./types";
 
@@ -239,5 +239,18 @@ describe("東北学生リーグの要項に合わせた設定", () => {
   it("大会参加承諾書がないと提出できない", () => {
     const ms = [staff(), player()];
     expect(errors(validateSubmission(team(), ms, [], [], LS, LEAGUE)).join()).toContain("大会参加承諾書");
+  });
+});
+
+describe("振込名義と差額", () => {
+  it("男女とも参加なら末尾にダンシ・ジョシ、片方なら大学名のみ", () => {
+    expect(transferName("トウホク ガクイン ダイガク", "men", true)).toBe("トウホクガクインダイガクダンシ");
+    expect(transferName("とうほくがくいんだいがく", "women", true)).toBe("トウホクガクインダイガクジョシ");
+    expect(transferName("トウホクガクインダイガク", "men", false)).toBe("トウホクガクインダイガク");
+  });
+  it("差額：不足はマイナス、過払いはプラス、未報告はnull", () => {
+    expect(paymentDiff(77500, 77000)).toBe(-500);
+    expect(paymentDiff(25000, 26000)).toBe(1000);
+    expect(paymentDiff(25000, null)).toBeNull();
   });
 });

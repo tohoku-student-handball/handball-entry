@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/types";
+import { Exports } from "./Exports";
 import { href } from "./router";
 import { StatusCounts, TeamTable, useTeamRows } from "./TeamTable";
 import { formatDate } from "./ui";
@@ -22,6 +23,9 @@ export function OfficeDashboard() {
   const paperMissing = all.filter((t) => ["submitted", "region_approved", "office_confirmed"].includes(t.status) && t.paperStatus !== "received").length;
   const photoMissing = rows.filter((r) => r.photoMissing > 0).length;
   const unconfirmedReg = all.filter((t) => t.status !== "not_started" && !t.registrationConfirmed).length;
+  const submittedTeams = all.filter((t) => ["submitted", "region_approved", "office_confirmed"].includes(t.status));
+  const unpaid = submittedTeams.filter((t) => (store.payment(t.id)?.status ?? "unpaid") === "unpaid").length;
+  const payReported = all.filter((t) => ["reported", "problem"].includes(store.payment(t.id)?.status ?? "")).length;
 
   return (
     <div className="stack">
@@ -55,9 +59,11 @@ export function OfficeDashboard() {
           {f.paper && <div className={"counter" + (paperMissing ? " attention" : "")}><span className="counter-label">原本 未着</span><span className="counter-value">{paperMissing}</span></div>}
           {f.pamphlet && <div className={"counter" + (photoMissing ? " attention" : "")}><span className="counter-label">写真不足のチーム</span><span className="counter-value">{photoMissing}</span></div>}
           <div className={"counter" + (unconfirmedReg ? " attention" : "")}><span className="counter-label">登録番号 未確認</span><span className="counter-value">{unconfirmedReg}</span></div>
+          <div className={"counter" + (unpaid ? " attention" : "")}><span className="counter-label">提出済みで未入金</span><span className="counter-value">{unpaid}</span></div>
+          <div className={"counter" + (payReported ? " attention" : "")}><span className="counter-label">入金の確認待ち</span><span className="counter-value">{payReported}</span></div>
         </div>
         <StatusCounts rows={rows} />
-        <p className="hint">未入金・リマインド送信は M3〜M4 で追加します。</p>
+        <p className="hint">締切のリマインドメールは M4 で追加します。</p>
       </section>
 
       <section className="card flush">
@@ -83,6 +89,7 @@ export function OfficeDashboard() {
         </div>
         <TeamTable rows={filtered} area="office" showRegion />
       </section>
+      <Exports />
     </div>
   );
 }

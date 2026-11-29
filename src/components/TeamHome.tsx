@@ -126,10 +126,20 @@ export function TeamHome({ team }: { team: Team }) {
             done={submitted}
             detail={submitted ? "提出済み" : errorCount ? `直す必要がある項目 ${errorCount}件` : "提出できます"}
           />
+          <Todo
+            to={href(g, "payment")}
+            title="参加費の振込"
+            done={store.payment(team.id)?.status === "confirmed"}
+            detail={
+              { unpaid: "未入金（振込後に報告してください）", reported: "報告済み・確認中", confirmed: "入金確認済", problem: "要確認：確認者からの連絡があります" }[
+                store.payment(team.id)?.status ?? "unpaid"
+              ]
+            }
+          />
           <li className="todo-item later">
             <span className="todo-mark">…</span>
             <span>
-              参加費の振込（M3で追加）{f.travel ? "／交通・宿泊・弁当（M4で追加）" : ""}{f.matches ? "／試合ごとのメンバー提出（2月に追加）" : ""}
+              パンフレット入稿（全日本・4月以降）{f.travel ? "／交通・宿泊・弁当（M4で追加）" : ""}{f.matches ? "／試合ごとのメンバー提出（2月に追加）" : ""}
             </span>
           </li>
         </ul>
@@ -166,7 +176,7 @@ export function TeamHome({ team }: { team: Team }) {
         )}
         <p className="hint">
           {f.insurance && "選手・学生役員は保険に全員加入、それ以外の役員は任意です。"}
-          {fees.entryFee === 0 && "参加料は主催者が設定中です。"}振込先と振込名義のルールは M3 で表示します。
+          {fees.entryFee === 0 && "参加料は主催者が設定中です。"}振込先と振込名義のルールは「参加費の振込」で確認できます。
         </p>
       </section>
 

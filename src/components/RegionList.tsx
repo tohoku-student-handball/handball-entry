@@ -1,5 +1,6 @@
 "use client";
 import { useStore } from "@/lib/store";
+import { BankForm } from "./BankForm";
 import { StatusCounts, TeamTable, useTeamRows } from "./TeamTable";
 import { formatDate } from "./ui";
 
@@ -25,6 +26,13 @@ export function RegionList({ regionId }: { regionId: string }) {
         <h3 className="pad">チーム一覧</h3>
         <TeamTable rows={rows} area="region" />
       </section>
+      {store.region(regionId) && (
+        <section className="card stack">
+          <h3>参加費の振込先口座（{store.region(regionId)!.name}地区）</h3>
+          <p className="hint">この地区のチームは、ここに登録した口座に参加費を振り込みます。</p>
+          <BankForm region={store.region(regionId)!} />
+        </section>
+      )}
       {noTeam.length > 0 && (
         <section className="card">
           <h3>まだ申込を始めていない大学（{noTeam.length}校）</h3>

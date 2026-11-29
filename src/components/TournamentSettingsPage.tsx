@@ -4,6 +4,7 @@ import { useStore, type TournamentPatch } from "@/lib/store";
 import { FEATURE_LABEL, TOURNAMENT_KIND_LABEL, type Features } from "@/lib/types";
 import { Field } from "./Field";
 import { go } from "./router";
+import { BankForm } from "./BankForm";
 import { ActionButton } from "./ui";
 
 const LIMIT_LABEL: Record<keyof TournamentPatch["limits"], string> = {
@@ -42,8 +43,10 @@ export function TournamentSettingsPage() {
     fees: { ...s.fees },
     agreementText: s.agreementText,
     lateAddUntil: s.lateAddUntil,
+    paymentDeadline: s.paymentDeadline,
     features: { ...tour.features },
   });
+  const [payDeadline, setPayDeadline] = useState(s.paymentDeadline ? toLocalInput(s.paymentDeadline) : "");
   const [deadline, setDeadline] = useState(toLocalInput(s.entryDeadlineAt));
   const [lateAdd, setLateAdd] = useState(s.lateAddUntil ? toLocalInput(s.lateAddUntil) : "");
   const [saved, setSaved] = useState(false);
@@ -77,6 +80,9 @@ export function TournamentSettingsPage() {
         >
           <input id="set-late-add" type="datetime-local" value={lateAdd} onChange={(e) => setLateAdd(e.target.value)} />
         </Field>
+        <Field label="参加費の振込締切（日本時間）">
+          <input id="set-pay-deadline" type="datetime-local" value={payDeadline} onChange={(e) => setPayDeadline(e.target.value)} />
+        </Field>
       </section>
 
       <section className="card">
@@ -106,7 +112,28 @@ export function TournamentSettingsPage() {
             <option value="per_tournament">1着種でも該当すれば1大会あたり定額（東北学生リーグなど）</option>
           </select>
         </Field>
-        {store.divisions().length > 0 && <p className="hint">部ごとに参加料を変える設定は、M3（入金管理）で追加します。</p>}
+      </section>
+
+      {store.divisions().length > 0 && (
+        <section className="card">
+          <h3>部ごとの参加料</h3>
+          <p className="hint">空欄の部は、上の「参加料（1チーム）」を使います。部ごとに金額が違う場合だけ入力してください。</p>
+          {store.divisions().map((d) => (
+            <DivisionFee key={d.id} id={d.id} name={d.name} fee={d.entryFee} />
+          ))}
+        </section>
+      )}
+
+      <section className="card stack">
+        <h3>振込先口座</h3>
+        <p className="hint">
+          {tour.reviewFlow === "two_step"
+            ? "全日本では、各チームは所属地区の地区学連の口座に振り込みます。地区学連も自分の地区の口座を登録できます。"
+            : "チームはこの口座に参加費を振り込みます。"}
+        </p>
+        {store.regions().map((r) => (
+          <BankForm key={r.id} region={r} title={store.regions().length > 1 ? `${r.name}地区` : undefined} />
+        ))}
       </section>
 
       <section className="card">
@@ -136,7 +163,7 @@ export function TournamentSettingsPage() {
           onClick={async () => {
             setSaved(false);
             if (!deadline) throw new Error("申込締切を入力してください。");
-            await store.saveTournament({ ...p, entryDeadlineAt: `${deadline}:00+09:00`, lateAddUntil: lateAdd ? `${lateAdd}:00+09:00` : "" });
+            await store.saveTournament({ ...p, entryDeadlineAt: `${deadline}:00+09:00`, lateAddUntil: lateAdd ? `${lateAdd}:00+09:00` : "", paymentDeadline: payDeadline ? `${payDeadline}:00+09:00` : "" });
             setSaved(true);
           }}
           busyLabel="保存中…"
@@ -145,5 +172,19 @@ export function TournamentSettingsPage() {
         </ActionButton>
       </div>
     </form>
+  );
+}
+
+function DivisionFee({ id, name, fee }: { id: string; name: string; fee: number | null }) {
+  const store = useStore();
+  const [v, setV] = useState(fee === null ? "" : String(fee));
+  return (
+    <div className="row division-fee">
+      <span className="late-name">{name}</span>
+      <input aria-label={`${name}の参加料`} className="num-input wide-num" type="number" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} placeholder="共通" />
+      <ActionButton className="btn" onClick={() => store.saveDivisionFee(id, v.trim() === "" ? null : Number(v))} busyLabel="保存中…">
+        保存
+      </ActionButton>
+    </div>
   );
 }

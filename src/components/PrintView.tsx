@@ -2,7 +2,7 @@
 import { useStore } from "@/lib/store";
 import { FOREIGN_LABEL, GENDER_LABEL, TEAM_STATUS_LABEL, type Team } from "@/lib/types";
 import { feeSummary, isInsured } from "@/lib/validation";
-import { yen } from "./ui";
+import { formatDateTime, yen } from "./ui";
 
 /** 申込書（様式Ⅰ 参加申込書・様式Ⅲ 引率責任者届出）。A4で印刷し、大学の角印を押す */
 export function PrintView({ team }: { team: Team }) {
@@ -109,7 +109,7 @@ export function PrintView({ team }: { team: Team }) {
           </div>
           <div className="seal-box">大学<br />角印</div>
         </div>
-        <p className="sheet-foot">状態：{TEAM_STATUS_LABEL[team.status]}／出力：{new Date().toLocaleString("ja-JP")}</p>
+        <p className="sheet-foot">状態：{TEAM_STATUS_LABEL[team.status]}／出力：{formatDateTime(new Date().toISOString())}</p>
       </article>
 
       {f.escort && (

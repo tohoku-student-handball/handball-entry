@@ -1,6 +1,6 @@
 "use client";
 import { useStore } from "@/lib/store";
-import { GENDER_LABEL, PAPER_STATUS_LABEL, TEAM_STATUS_LABEL, type Team, type TeamStatus } from "@/lib/types";
+import { GENDER_LABEL, PAPER_STATUS_LABEL, PAYMENT_STATUS_LABEL, TEAM_STATUS_LABEL, type Team, type TeamStatus } from "@/lib/types";
 import { validateSubmission } from "@/lib/validation";
 import { href } from "./router";
 import { StatusBadge, formatDateTime } from "./ui";
@@ -66,6 +66,7 @@ export function TeamTable({ rows, area, showRegion }: { rows: TeamRow[]; area: "
             {league ? <th>部</th> : showRegion && <th>地区</th>}
             <th>状態</th>
             <th>入力の不足</th>
+            <th>入金</th>
             <th>エントリー</th>
             {f.pamphlet && <th>写真</th>}
             {f.paper && <th>原本</th>}
@@ -83,6 +84,9 @@ export function TeamTable({ rows, area, showRegion }: { rows: TeamRow[]; area: "
               {league ? <td>{store.division(team.divisionId)?.name ?? "未設定"}</td> : showRegion && <td>{store.region(team.regionId)?.name}</td>}
               <td><StatusBadge status={team.status} /></td>
               <td>{errors ? <span className="badge err">{errors}件</span> : <span className="badge okb">なし</span>}</td>
+              <td>
+                <span className={"badge pay-" + (store.payment(team.id)?.status ?? "unpaid")}>{PAYMENT_STATUS_LABEL[store.payment(team.id)?.status ?? "unpaid"]}</span>
+              </td>
               <td className="num-cell">{entries}名</td>
               {f.pamphlet && <td>{photoMissing ? <span className="badge err">不足{photoMissing}</span> : "そろい"}</td>}
               {f.paper && <td>{PAPER_STATUS_LABEL[team.paperStatus]}</td>}

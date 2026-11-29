@@ -403,3 +403,14 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; max-width: 100%
 .plain-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .late-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; }
 .late-name { flex: 1; min-width: 8em; }
+/* 入金 */
+.badge.pay-unpaid { background: var(--line); color: var(--muted); }
+.badge.pay-reported { background: var(--primary-soft); color: var(--primary); }
+.badge.pay-confirmed { background: var(--ok-soft); color: var(--ok); }
+.badge.pay-problem { background: var(--error-soft); color: var(--error); }
+.pad-box { margin: 8px 0 0; padding: 10px 14px; border-radius: 8px; }
+.bank { font-weight: 700; font-variant-numeric: tabular-nums; margin: 0 0 12px; }
+.copy-text { user-select: all; letter-spacing: 0.02em; }
+.bank-form { border-top: 1px solid var(--line); padding-top: 10px; }
+.division-fee { align-items: center; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.num-input.wide-num { width: 7em !important; }

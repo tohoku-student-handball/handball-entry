@@ -127,6 +127,8 @@ export interface TournamentSettings {
   agreementText: string;
   /** 提出後も新規登録選手を追加できる期限（ISO形式。空なら追加できない。リーグの代表者会議など） */
   lateAddUntil: string;
+  /** 参加費の振込締切（ISO形式。空なら未設定） */
+  paymentDeadline: string;
   /** 成年年齢（未成年判定） */
   adultAge: number;
   images: { face: ImageRule; group: ImageRule; logo: ImageRule };
@@ -140,11 +142,44 @@ export interface University {
   kana: string;
 }
 
+/** 振込先口座 */
+export interface BankAccount {
+  bank: string;
+  branch: string;
+  /** 普通・当座 */
+  type: string;
+  number: string;
+  holder: string;
+}
+export const EMPTY_BANK: BankAccount = { bank: "", branch: "", type: "普通", number: "", holder: "" };
+
 export interface Region {
   id: string;
   code: string;
   name: string;
   sortOrder: number;
+  bankAccount: BankAccount;
+}
+
+export type PaymentStatus = "unpaid" | "reported" | "confirmed" | "problem";
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  unpaid: "未入金",
+  reported: "確認中",
+  confirmed: "入金確認済",
+  problem: "要確認",
+};
+/** 参加費の入金（1チーム1件） */
+export interface Payment {
+  teamId: string;
+  status: PaymentStatus;
+  amountPaid: number | null;
+  paidOn: string;
+  payerName: string;
+  receiptPath: string | null;
+  amountDue: number | null;
+  reviewerNote: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
 }
 
 export type Role = "team" | "region" | "office" | "agency" | "scorer";

@@ -4,9 +4,12 @@
 // サンプルとして「令和9年度 全日本学生選手権」と「令和9年度 春季東北学生リーグ」の2大会を用意しています。
 
 import { DEFAULT_SETTINGS } from "./settings";
-import { BaseStore, emptySnapshot, type DataStore, type NewMembership, type Snapshot, type TournamentPatch } from "./store";
+import { BaseStore, emptySnapshot, type DataStore, type NewMembership, type PaymentReport, type Snapshot, type TournamentPatch } from "./store";
 import type {
   AssetKind,
+  BankAccount,
+  Payment,
+  PaymentStatus,
   Division,
   Entry,
   Gender,
@@ -23,9 +26,9 @@ import type {
   Uniform,
   University,
 } from "./types";
-import { emptyPerson } from "./types";
+import { EMPTY_BANK, emptyPerson } from "./types";
 
-const LS_KEY = "handball-entry-demo-v4";
+const LS_KEY = "handball-entry-demo-v5";
 const DB_NAME = "handball-entry-demo-photos";
 const DEMO_EMAIL = "demo@example.com";
 
@@ -48,6 +51,7 @@ interface DemoDb {
   uniforms: Uniform[];
   assets: TeamAsset[];
   comments: ReviewComment[];
+  payments: Payment[];
 }
 
 // ---- 写真（IndexedDB） ----
@@ -187,6 +191,7 @@ function seed(): DemoDb {
           limits: { ...DEFAULT_SETTINGS.limits, staffMax: 5, playerEntryMax: 0, foreignEntryMax: 0, foreignGameEntryMax: 0 },
           fees: { entry: 25000, insurancePerPerson: 0, sponsorUniform: 30000, sponsorMode: "per_tournament" },
           lateAddUntil: "2027-05-06T18:00:00+09:00",
+          paymentDeadline: "2027-04-13T23:59:59+09:00",
           agreementText:
             "リーグ戦への参加に当たり、大会要項「22. 同意事項」（健康管理・個人情報の使用・肖像権の使用・危機管理・責任の範囲・納入金の取り扱い・懲戒）に同意します。傷害保険には各チームの責任の下で必ず加入します。肖像権の使用に同意しない場合は、書面にて申し出ます。",
         },
@@ -194,9 +199,15 @@ function seed(): DemoDb {
     ],
     regions: [
       ...[["hokkaido", "北海道"], ["tohoku", "東北"], ["kanto", "関東"], ["hokushinetsu", "北信越"], ["tokai", "東海"], ["kansai", "関西"], ["chushikoku", "中四国"], ["kyushu", "九州"]].map(
-        ([code, name], i) => ({ id: code, code, name, sortOrder: i + 1, tournamentId: NAT }),
+        ([code, name], i) => ({
+          id: code, code, name, sortOrder: i + 1, tournamentId: NAT,
+          bankAccount: code === "tohoku" ? { bank: "七十七銀行", branch: "本店営業部", type: "普通", number: "1234567", holder: "トウホクガクセイハンドボールレンメイ" } : EMPTY_BANK,
+        }),
       ),
-      { id: "lg-tohoku", code: "tohoku", name: "東北", sortOrder: 1, tournamentId: LG },
+      {
+        id: "lg-tohoku", code: "tohoku", name: "東北", sortOrder: 1, tournamentId: LG,
+        bankAccount: { bank: "七十七銀行", branch: "本店営業部", type: "普通", number: "1234567", holder: "トウホクガクセイハンドボールレンメイ" },
+      },
     ],
     divisions: [
       { id: "lg-m1", tournamentId: LG, gender: "men", name: "男子1部", sortOrder: 1, entryFee: null },
@@ -226,6 +237,7 @@ function seed(): DemoDb {
     uniforms: [],
     assets: [],
     comments: [],
+    payments: [],
   };
   const mk = (tid: string, role: Role, universityId: string | null, regionId: string | null, email = DEMO_EMAIL, displayName = "デモ 利用者"): T<Membership> => ({
     id: newId(), tournamentId: tid, email, role, universityId, regionId, displayName, invitedAt: t,
@@ -284,6 +296,16 @@ function seed(): DemoDb {
     c(musa.id, "team", "submit"),
     c(musa.id, "region", "approve"),
     c(moriLg.id, "team", "submit"),
+  ];
+  // 入金：杜の都大学（全日本）は確認中、武蔵野テスト大学は入金確認済、杜の都大学（リーグ）は確認中
+  const pay = (teamId: string, status: Payment["status"], amountPaid: number | null, payerName: string, due: number | null = null): Payment => ({
+    teamId, status, amountPaid, paidOn: amountPaid ? "2027-03-20" : "", payerName, receiptPath: null, amountDue: due,
+    reviewerNote: "", reviewedBy: due ? "kanto-gakuren@example.com" : null, reviewedAt: due ? t : null,
+  });
+  db.payments = [
+    pay(mori.id, "reported", 85500, "モリノミヤコダイガク"),
+    pay(musa.id, "confirmed", 86500, "ムサシノテストダイガク", 86500),
+    pay(moriLg.id, "reported", 25000, "モリノミヤコダイガク"),
   ];
   return db;
 }
@@ -345,6 +367,7 @@ export class DemoStore extends BaseStore implements DataStore {
       uniforms: inTeams(d.uniforms),
       assets: inTeams(d.assets),
       comments: inTeams(d.comments),
+      payments: d.payments.filter((p) => teamIds.has(p.teamId)),
     };
   }
 
@@ -506,6 +529,45 @@ export class DemoStore extends BaseStore implements DataStore {
     });
   }
 
+  // ---- 参加費の入金 ----
+  async putReceipt(_teamId: string, file: Blob) {
+    return this.putPersonPhoto("", file);
+  }
+  async reportPayment(teamId: string, r: PaymentReport) {
+    const cur = this.payment(teamId);
+    if (cur?.status === "confirmed") throw new Error("入金確認済みのため変更できません。変更が必要な場合は確認者にご連絡ください。");
+    this.commit((d) => {
+      const next: Payment = {
+        teamId, status: "reported", amountPaid: r.amountPaid, paidOn: r.paidOn, payerName: r.payerName, receiptPath: r.receiptPath,
+        amountDue: cur?.amountDue ?? null, reviewerNote: cur?.reviewerNote ?? "", reviewedBy: cur?.reviewedBy ?? null, reviewedAt: cur?.reviewedAt ?? null,
+      };
+      d.payments = [...d.payments.filter((p) => p.teamId !== teamId), next];
+    });
+  }
+  async reviewPayment(teamId: string, status: PaymentStatus, amountDue: number, note: string) {
+    if (status === "problem" && !note.trim()) throw new Error("要確認の理由（例：金額が1,000円不足）を入力してください。");
+    const cur = this.payment(teamId);
+    this.commit((d) => {
+      const next: Payment = {
+        teamId, status, amountPaid: cur?.amountPaid ?? null, paidOn: cur?.paidOn ?? "", payerName: cur?.payerName ?? "", receiptPath: cur?.receiptPath ?? null,
+        amountDue, reviewerNote: note, reviewedBy: DEMO_EMAIL, reviewedAt: now(),
+      };
+      d.payments = [...d.payments.filter((p) => p.teamId !== teamId), next];
+      const label = { confirmed: "入金を確認しました", problem: "入金に要確認：" + note, unpaid: "入金の状態を未入金に戻しました", reported: "入金を確認中に戻しました" }[status];
+      this.comment(d, teamId, "note", label);
+    });
+  }
+  async saveRegionBank(regionId: string, bank: BankAccount) {
+    this.commit((d) => {
+      d.regions = d.regions.map((r) => (r.id === regionId && r.tournamentId === d.currentTournamentId ? { ...r, bankAccount: bank } : r));
+    });
+  }
+  async saveDivisionFee(divisionId: string, fee: number | null) {
+    this.commit((d) => {
+      d.divisions = d.divisions.map((x) => (x.id === divisionId ? { ...x, entryFee: fee } : x));
+    });
+  }
+
   // ---- 事務局（主催者） ----
   async saveTournament(p: TournamentPatch) {
     if (!p.name.trim()) throw new Error("大会名を入力してください。");
@@ -517,7 +579,7 @@ export class DemoStore extends BaseStore implements DataStore {
               name: p.name,
               shortName: p.shortName,
               features: p.features,
-              settings: { ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil },
+              settings: { ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil, paymentDeadline: p.paymentDeadline },
             }
           : t,
       );
