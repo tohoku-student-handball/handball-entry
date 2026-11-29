@@ -36,6 +36,7 @@ import type {
   ScoresheetPerson,
 } from "./types";
 import { EMPTY_RECORD_INFO } from "./types";
+import type { ScoresheetData } from "./scoresheet";
 import { ALL_FEATURES, EMPTY_BANK } from "./types";
 
 const BUCKET = "team-files";
@@ -656,7 +657,7 @@ export class LiveStore extends BaseStore implements DataStore {
         venue: str(x.venue), homeTeamId: str(x.homeTeamId), awayTeamId: str(x.awayTeamId), status: x.status as Match["status"],
         homeFirst: num(x.homeFirst), awayFirst: num(x.awayFirst), homeScore: num(x.homeScore), awayScore: num(x.awayScore),
         note: str(x.note), confirmedAt: x.confirmed ? "confirmed" : null, updatedAt: "",
-        scorerEmails: [], recordStatus: "none" as const, recordInfo: EMPTY_RECORD_INFO, recordCompletedAt: null,
+        scorerEmails: [], recordStatus: x.hasRecord ? ("completed" as const) : ("none" as const), recordInfo: EMPTY_RECORD_INFO, recordCompletedAt: null,
       })),
       players: ((d.players as Row[] | undefined) ?? []).map(statFromRow),
     };
@@ -703,6 +704,31 @@ export class LiveStore extends BaseStore implements DataStore {
   async reopenRecord(matchId: string) {
     fail((await this.client.rpc("reopen_record", { p_match: matchId })).error);
     await this.refresh();
+  }
+  async publicScoresheet(matchId: string): Promise<ScoresheetData | null> {
+    const { data, error } = await this.client.rpc("public_scoresheet", { p_match: matchId });
+    fail(error);
+    if (!data) return null;
+    const d = data as Row & { match: Row; info: Partial<RecordInfo>; roster: Row[]; events: Row[] };
+    return {
+      tournamentName: str(d.tournamentName),
+      gender: d.gender as Gender,
+      match: {
+        startsAt: (d.match.startsAt as string) ?? null, venue: str(d.match.venue), round: num(d.match.round), matchNo: str(d.match.matchNo),
+        homeTeamId: str(d.match.homeTeamId), awayTeamId: str(d.match.awayTeamId),
+      },
+      homeName: str(d.homeName),
+      awayName: str(d.awayName),
+      info: { ...EMPTY_RECORD_INFO, ...(d.info ?? {}) },
+      roster: d.roster.map((r) => ({
+        teamId: str(r.teamId), entryId: str(r.entryId), kind: r.kind as ScoresheetPerson["kind"], number: str(r.number),
+        name: str(r.name), captain: !!r.captain, title: str(r.title),
+      })),
+      events: d.events.map((r) => ({
+        id: str(r.id), matchId, teamId: str(r.teamId), entryId: (r.entryId as string) ?? null, number: str(r.number),
+        kind: r.kind as MatchEvent["kind"], period: Number(r.period), gameSeconds: Number(r.gameSeconds), seq: Number(r.seq),
+      })),
+    };
   }
   async playerStats(): Promise<PlayerStat[]> {
     const { data, error } = await this.client.rpc("league_player_stats", { p_tournament: this.snap.tournamentId });

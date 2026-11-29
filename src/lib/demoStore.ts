@@ -37,7 +37,7 @@ import type {
   EventKind,
 } from "./types";
 import { EMPTY_BANK, EMPTY_RECORD_INFO, emptyPerson } from "./types";
-import { scoreFromEvents } from "./scoresheet";
+import { scoreFromEvents, type ScoresheetData } from "./scoresheet";
 import { lineupErrors } from "./validation";
 
 const LS_KEY = "handball-entry-demo-v8";
@@ -776,7 +776,9 @@ export class DemoStore extends BaseStore implements DataStore {
       teams: d.teams
         .filter((tm) => ids.has(tm.id))
         .map((tm) => ({ id: tm.id, name: tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "", gender: tm.gender, divisionId: tm.divisionId })),
-      matches: matches.map((m) => (m.confirmedAt ? m : { ...m, homeFirst: null, awayFirst: null, homeScore: null, awayScore: null })),
+      matches: matches.map((m) =>
+        m.confirmedAt ? m : { ...m, homeFirst: null, awayFirst: null, homeScore: null, awayScore: null, recordStatus: m.recordStatus === "completed" ? "in_progress" : m.recordStatus },
+      ),
       players: this.statsFor(tournamentId),
     };
   }
@@ -850,6 +852,26 @@ export class DemoStore extends BaseStore implements DataStore {
   }
   async playerStats() {
     return this.statsFor(this.db.currentTournamentId);
+  }
+  async publicScoresheet(matchId: string): Promise<ScoresheetData | null> {
+    const d = this.db;
+    const m = d.matches.find((x) => x.id === matchId);
+    if (!m || !m.confirmedAt || m.recordStatus !== "completed") return null;
+    const t = d.tournaments.find((x) => x.id === m.tournamentId)!;
+    const label = (id: string) => {
+      const tm = d.teams.find((x) => x.id === id)!;
+      return tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "";
+    };
+    return {
+      tournamentName: t.name,
+      gender: d.teams.find((x) => x.id === m.homeTeamId)!.gender,
+      match: m,
+      homeName: label(m.homeTeamId),
+      awayName: label(m.awayTeamId),
+      info: { ...EMPTY_RECORD_INFO, ...m.recordInfo },
+      roster: await this.scoresheetRoster(matchId),
+      events: d.events.filter((e) => e.matchId === matchId),
+    };
   }
   private statsFor(tournamentId: string): PlayerStat[] {
     const d = this.db;

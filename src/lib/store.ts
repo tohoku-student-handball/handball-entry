@@ -42,6 +42,7 @@ import type {
   ScoresheetPerson,
 } from "./types";
 import { ALL_FEATURES, toMember } from "./types";
+import type { ScoresheetData } from "./scoresheet";
 
 export interface Snapshot {
   /** 自分が関わっている大会の一覧 */
@@ -296,6 +297,8 @@ export interface DataStore {
   reopenRecord(matchId: string): Promise<void>;
   /** 個人成績（確定した試合の集計） */
   playerStats(): Promise<PlayerStat[]>;
+  /** 確定した試合の公式記録Excelの内容（ログインなしでも、公開ページがオンなら読める）。なければ null */
+  publicScoresheet(matchId: string): Promise<ScoresheetData | null>;
 
   // ---- 事務局（主催者） ----
   saveTournament(patch: TournamentPatch): Promise<void>;

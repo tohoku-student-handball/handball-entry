@@ -15,6 +15,7 @@ import {
   scoreFromEvents,
   scoresheetFileName,
   shortName,
+  type ScoresheetData,
 } from "@/lib/scoresheet";
 import {
   EMPTY_RECORD_INFO,
@@ -180,6 +181,7 @@ export function ScorerHome() {
         matches={mine}
         name={(id) => store.teamLabel(id)}
         showUnconfirmed
+        downloads
         action={(m) => (
           <span className="row center">
             <span className={"badge " + recordBadge(m)}>{RECORD_STATUS_LABEL[m.recordStatus]}</span>
@@ -638,13 +640,27 @@ function RecordFooter({ match, events, pending, asOffice }: { match: Match; even
   );
 }
 
-/** 公式記録Excelを作ってダウンロードする */
+/** 公式記録Excelを作ってダウンロードする（記録の入力画面から。確定前でも使える） */
 export async function downloadScoresheet(store: DataStore, match: Match, events: MatchEvent[]) {
   const roster = await store.scoresheetRoster(match.id);
   const gender = store.teamNames().find((t) => t.id === match.homeTeamId)?.gender ?? "men";
+  await saveScoresheet(store, {
+    tournamentName: store.tournament().name, gender, match, homeName: store.teamLabel(match.homeTeamId), awayName: store.teamLabel(match.awayTeamId),
+    info: { ...EMPTY_RECORD_INFO, ...match.recordInfo }, roster, events,
+  });
+}
+
+/** 確定した試合の公式記録Excelをダウンロードする（試合結果の一覧・公開ページから。ログインなしでも可） */
+export async function downloadConfirmedScoresheet(store: DataStore, matchId: string) {
+  const data = await store.publicScoresheet(matchId);
+  if (!data) throw new Error("この試合の公式記録はまだ公開されていません。");
+  await saveScoresheet(store, data);
+}
+
+async function saveScoresheet(store: DataStore, data: ScoresheetData) {
   let tpl: Uint8Array;
   try {
-    const res = await fetch(`templates/jha-running-score-${gender}.xlsx`);
+    const res = await fetch(`templates/jha-running-score-${data.gender}.xlsx`);
     if (!res.ok) throw new Error(String(res.status));
     tpl = new Uint8Array(await res.arrayBuffer());
   } catch {
@@ -654,16 +670,11 @@ export async function downloadScoresheet(store: DataStore, match: Match, events:
         : "公式記録のExcel（ひな形）を読み込めませんでした。通信の状態を確認して、もう一度お試しください。",
     );
   }
-  const home = store.teamLabel(match.homeTeamId);
-  const away = store.teamLabel(match.awayTeamId);
-  const out = fillScoresheet(
-    tpl,
-    buildScoresheetCells({ tournamentName: store.tournament().name, gender, match, homeName: home, awayName: away, info: { ...EMPTY_RECORD_INFO, ...match.recordInfo }, roster, events }),
-  );
+  const out = fillScoresheet(tpl, buildScoresheetCells(data));
   const blob = new Blob([out as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = scoresheetFileName(match, home, away);
+  a.download = scoresheetFileName(data.match, data.homeName, data.awayName);
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -468,6 +468,10 @@ set role anon;
 select set_config('request.jwt.claims', '', false);
 select test.expect_count('公開ページに個人成績が出る', $q$select jsonb_array_elements(public.public_league((select id from lg_id)) -> 'players')$q$, 2);
 select test.expect_fail('ログインなしで記録の表を読む', $q$select 1 from public.match_events$q$);
+select test.expect_count('確定した試合の公式記録はログインなしで読める', $q$select jsonb_array_elements(public.public_scoresheet('eeeeeeee-0000-0000-0000-000000000002') -> 'events')$q$, 6);
+select test.expect_count('公式記録にメンバーが入っている', $q$select jsonb_array_elements(public.public_scoresheet('eeeeeeee-0000-0000-0000-000000000002') -> 'roster')$q$, 2);
+select test.expect_count('公式記録のない試合は読めない', $q$select 1 where public.public_scoresheet('eeeeeeee-0000-0000-0000-000000000001') is not null$q$, 0);
+select test.expect_count('公開ページに「公式記録あり」が出る', $q$select 1 from jsonb_array_elements(public.public_league((select id from lg_id)) -> 'matches') x where (x ->> 'hasRecord')::boolean$q$, 1);
 reset role;
 
 \echo '--- チームの申込を始める（作った行を読み戻す）'

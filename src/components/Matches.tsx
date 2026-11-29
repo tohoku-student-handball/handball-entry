@@ -6,7 +6,7 @@ import { computeStandings, parseSchedule, roundRobin, type StandingRow } from "@
 import { GENDER_LABEL, MATCH_STATUS_LABEL, type Match, type MatchStatus, type Member, type Team } from "@/lib/types";
 import { lineupErrors } from "@/lib/validation";
 import { ConfirmButton } from "./ConfirmButton";
-import { PlayerStatsView, ScorerAssign, recordBadge, usePlayerStats } from "./Record";
+import { PlayerStatsView, ScorerAssign, downloadConfirmedScoresheet, recordBadge, usePlayerStats } from "./Record";
 import { RECORD_STATUS_LABEL } from "@/lib/types";
 import { Field } from "./Field";
 import { href } from "./router";
@@ -97,13 +97,17 @@ export function MatchList({
   highlight,
   showUnconfirmed,
   action,
+  downloads,
 }: {
   matches: Match[];
   name: (id: string) => string;
   highlight?: string;
   showUnconfirmed?: boolean;
   action?: (m: Match) => ReactNode;
+  /** 確定した試合に「公式記録（Excel）」のダウンロードボタンを出す */
+  downloads?: boolean;
 }) {
+  const store = useStore();
   if (matches.length === 0) return <p className="muted">試合はまだ登録されていません。</p>;
   const days: { day: string; list: Match[] }[] = [];
   for (const m of matches) {
@@ -139,6 +143,11 @@ export function MatchList({
                   <div className="match-foot">
                     <StatusChip m={m} showUnconfirmed={showUnconfirmed} />
                     {m.note && <span className="muted small">{m.note}</span>}
+                    {downloads && m.confirmedAt && m.recordStatus === "completed" && (
+                      <ActionButton className="btn small-btn" onClick={() => downloadConfirmedScoresheet(store, m.id)} busyLabel="作成中…">
+                        公式記録（Excel）
+                      </ActionButton>
+                    )}
                     {action && <span className="match-action">{action(m)}</span>}
                   </div>
                 </li>
@@ -200,7 +209,7 @@ export function PublicPage({ tournamentId }: { tournamentId: string }) {
       </section>
       <section className="card">
         <h3>日程・結果</h3>
-        <MatchList matches={matches} name={name} />
+        <MatchList matches={matches} name={name} downloads />
       </section>
       <PlayerStatsView players={data.players} name={name} divisionId={div} />
       <p className="hint center-text">スコアと個人成績は、主催者が確定した試合だけを表示しています。</p>
@@ -246,6 +255,7 @@ export function TeamMatches({ team }: { team: Team }) {
           matches={mine}
           name={name}
           highlight={team.id}
+          downloads
           action={(m) => {
             const sub = store.lineupSubmission(m.id, team.id);
             const open = lineupOpen(m, s.lineupDeadlineMinutes);
@@ -503,7 +513,7 @@ export function OfficeMatches() {
       </section>
 
       <section className="card">
-        <MatchList matches={matches} name={name} showUnconfirmed action={(m) => <OfficeMatchActions match={m} teams={teams} />} />
+        <MatchList matches={matches} name={name} showUnconfirmed downloads action={(m) => <OfficeMatchActions match={m} teams={teams} />} />
       </section>
 
       <section className="card flush">
