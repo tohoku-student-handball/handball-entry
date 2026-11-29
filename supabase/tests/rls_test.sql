@@ -294,6 +294,105 @@ select test.login('team-a@example.com');
 update entries set number = 50 where team_id = '11111111-0000-0000-0000-000000000001' and person_id = 'c0000000-0000-0000-0000-000000000002';
 select test.expect_count('ロック解除中は背番号を直せる', $q$select 1 from entries where number = 50 and team_id = '11111111-0000-0000-0000-000000000001'$q$, 1);
 
+\echo '--- 試合とメンバー提出（ML1）'
+reset role;
+-- 相手チーム（別の大学）をリーグに用意する
+insert into universities (id, name) values ('dddddddd-0000-0000-0000-000000000004', 'リーグ相手大学');
+insert into tournament_universities (tournament_id, university_id, region_id, men, women, men_division_id)
+select t.id, 'dddddddd-0000-0000-0000-000000000004', r.id, true, false, d.id
+from tournaments t join regions r on r.tournament_id = t.id join divisions d on d.tournament_id = t.id and d.name = '男子2部' where t.kind = 'league';
+insert into teams (id, tournament_id, university_id, gender, region_id)
+select '44444444-0000-0000-0000-000000000004', lg, 'dddddddd-0000-0000-0000-000000000004', 'men', (select id from regions where tournament_id = lg) from ids;
+insert into memberships (tournament_id, email, role, university_id) select lg, 'team-d@example.com', 'team', 'dddddddd-0000-0000-0000-000000000004' from ids;
+set role authenticated;
+
+select test.login('team-a@example.com');
+select test.expect_fail('チームが試合を登録する',
+  $q$insert into matches (tournament_id, home_team_id, away_team_id) values ((select lg from ids), '22222222-0000-0000-0000-000000000001', '44444444-0000-0000-0000-000000000004')$q$);
+
+select test.login('league-office@example.com');
+insert into matches (id, tournament_id, division_id, round, match_no, starts_at, venue, home_team_id, away_team_id)
+select 'eeeeeeee-0000-0000-0000-000000000001', lg, (select id from divisions where tournament_id = lg and name = '男子2部'), 1, '1', now() + interval '2 days', 'テスト体育館',
+       '22222222-0000-0000-0000-000000000001', '44444444-0000-0000-0000-000000000004' from ids;
+insert into matches (id, tournament_id, round, match_no, starts_at, home_team_id, away_team_id)
+select 'eeeeeeee-0000-0000-0000-000000000002', lg, 1, '2', now() + interval '10 minutes', '44444444-0000-0000-0000-000000000004', '22222222-0000-0000-0000-000000000001' from ids;
+select test.expect_count('主催者は試合を登録できる', $q$select 1 from matches$q$, 2);
+select test.expect_fail('同じチーム同士の試合', $q$insert into matches (tournament_id, home_team_id, away_team_id) values ((select lg from ids), '22222222-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001')$q$);
+
+select test.login('team-a@example.com');
+select test.expect_count('チームは日程を見られる', $q$select 1 from matches$q$, 2);
+select test.expect_fail('チームが結果を書き込む（0件でなく拒否）',
+  $q$do $d$ begin update matches set home_score = 99; if not found then raise exception '更新されなかった'; end if; end $d$$q$);
+select test.expect_fail('主将なしで提出',
+  $q$select submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001',
+     array(select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number in (10, 11)), null)$q$);
+select test.expect_fail('相手チームのメンバーを提出',
+  $q$select submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '44444444-0000-0000-0000-000000000004', array[]::uuid[], null)$q$);
+select test.expect_fail('ベンチ入り選手の上限（16名）を超える',
+  $q$select submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001',
+     array(select e.id from entries e join roster_people p on p.id = e.person_id where e.team_id = '22222222-0000-0000-0000-000000000001' and p.kind = 'player' limit 17),
+     (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10))$q$);
+select test.expect_fail('締切（開始30分前）を過ぎた試合に提出',
+  $q$select submit_lineup('eeeeeeee-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001',
+     array(select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10),
+     (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10))$q$);
+select submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001',
+  array(select e.id from entries e where e.team_id = '22222222-0000-0000-0000-000000000001' and (e.number in (10, 11) or e.number is null)),
+  (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10));
+select test.expect_count('メンバーを提出できる（選手2・役員1）', $q$select 1 from lineups where match_id = 'eeeeeeee-0000-0000-0000-000000000001'$q$, 3);
+select test.expect_count('役員には記号Aが付く', $q$select 1 from lineups where officer_letter = 'A'$q$, 1);
+select test.expect_count('主将は1名', $q$select 1 from lineups where is_captain$q$, 1);
+select test.expect_count('提出の記録が残る', $q$select 1 from lineup_submissions where submitted_by = 'team-a@example.com'$q$, 1);
+select submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001',
+  array(select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 11),
+  (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 11));
+select test.expect_count('締切前なら出し直せる（置き換え）', $q$select 1 from lineups where match_id = 'eeeeeeee-0000-0000-0000-000000000001'$q$, 1);
+select test.expect_fail('メンバーを直接書き込む',
+  $q$insert into lineups (match_id, team_id, entry_id) select 'eeeeeeee-0000-0000-0000-000000000002', team_id, id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10$q$);
+
+select test.login('team-d@example.com');
+select test.expect_count('相手チームの名前は読める', $q$select 1 from tournament_team_names((select lg from ids)) where id = '22222222-0000-0000-0000-000000000001'$q$, 1);
+select test.expect_count('相手チームの中身（チーム表）は見えない', $q$select 1 from teams where id = '22222222-0000-0000-0000-000000000001'$q$, 0);
+select test.expect_count('関係のない大会のチーム名は読めない', $q$select 1 from tournament_team_names((select nat from ids))$q$, 0);
+select test.expect_count('相手チームのメンバーは見えない', $q$select 1 from lineups$q$, 0);
+select test.expect_fail('相手大学の選手を自チームのメンバーにする',
+  $q$select submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '44444444-0000-0000-0000-000000000004',
+     array(select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10),
+     (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10))$q$);
+
+select test.login('league-office@example.com');
+select submit_lineup('eeeeeeee-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001',
+  array(select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10),
+  (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10));
+select test.expect_count('主催者は締切後でも代わりに提出できる', $q$select 1 from lineups where match_id = 'eeeeeeee-0000-0000-0000-000000000002'$q$, 1);
+update matches set status = 'finished', home_first = 12, away_first = 10, home_score = 25, away_score = 22 where id = 'eeeeeeee-0000-0000-0000-000000000001';
+select test.expect_count('主催者は結果を入力できる', $q$select 1 from matches where home_score = 25$q$, 1);
+
+select test.login('region-tohoku@example.com');
+select test.expect_count('全日本の地区学連からはリーグの試合は見えない', $q$select 1 from matches$q$, 0);
+
+\echo '--- 公開ページ（ログインなし）'
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select test.expect_fail('ログインなしで試合の表を読む', $q$select 1 from public.matches$q$);
+reset role;
+select test.expect_count('公開をオンにするまでは何も返さない（大会を指定）', $q$select 1 from tournaments where kind = 'league' and public_league(id) is not null$q$, 0);
+update tournaments set settings = settings || '{"publicPage": true}' where kind = 'league';
+create temp table lg_id as select id from tournaments where kind = 'league';
+grant select on lg_id to anon;
+set role anon;
+select test.expect_count('公開をオンにすると試合が返る', $q$select jsonb_array_elements(public.public_league((select id from lg_id)) -> 'matches')$q$, 2);
+select test.expect_count('未確定のスコアは返さない', $q$select 1 from jsonb_array_elements(public.public_league((select id from lg_id)) -> 'matches') m where m ->> 'homeScore' is not null$q$, 0);
+reset role;
+update matches set confirmed_at = now() where id = 'eeeeeeee-0000-0000-0000-000000000001';
+set role anon;
+select test.expect_count('確定したスコアは返る', $q$select 1 from jsonb_array_elements(public.public_league((select id from lg_id)) -> 'matches') m where (m ->> 'homeScore')::int = 25$q$, 1);
+select test.expect_count('個人情報（選手名）は含まない', $q$select 1 where public.public_league((select id from lg_id))::text like '%選手1%'$q$, 0);
+select test.expect_fail('ログインなしでメンバー提出を呼ぶ', $q$select public.submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001', array[]::uuid[], null)$q$);
+select test.expect_fail('ログインなしでチーム名一覧を呼ぶ', $q$select * from public.tournament_team_names((select id from lg_id))$q$);
+reset role;
+
 \echo '--- ログインしていない人'
 reset role;
 set role anon;

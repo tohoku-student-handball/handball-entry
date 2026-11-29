@@ -1,5 +1,6 @@
 "use client";
-import { useStore } from "@/lib/store";
+import { lineupOpen, useStore } from "@/lib/store";
+import { matchDay } from "./Matches";
 import { GENDER_LABEL, PAPER_STATUS_LABEL, type Team } from "@/lib/types";
 import { feeSummary, lateAddOpen, limitLabel, lockReason, sponsorFee, sponsorRule, validateAssets, validateSubmission, validateUniforms } from "@/lib/validation";
 import { Comments } from "./Comments";
@@ -136,10 +137,11 @@ export function TeamHome({ team }: { team: Team }) {
               ]
             }
           />
+          {f.matches && <MatchTodo team={team} />}
           <li className="todo-item later">
             <span className="todo-mark">…</span>
             <span>
-              パンフレット入稿（全日本・4月以降）{f.travel ? "／交通・宿泊・弁当（M4で追加）" : ""}{f.matches ? "／試合ごとのメンバー提出（2月に追加）" : ""}
+              パンフレット入稿（全日本・4月以降）{f.travel ? "／交通・宿泊・弁当（M4で追加）" : ""}
             </span>
           </li>
         </ul>
@@ -206,5 +208,29 @@ function Todo({ to, title, done, detail }: { to: string; title: string; done: bo
         <span className="chev">›</span>
       </a>
     </li>
+  );
+}
+
+/** やることリスト：次の試合のメンバー提出 */
+function MatchTodo({ team }: { team: Team }) {
+  const store = useStore();
+  const minutes = store.settings().lineupDeadlineMinutes;
+  const mine = store.matches().filter((m) => (m.homeTeamId === team.id || m.awayTeamId === team.id) && lineupOpen(m, minutes));
+  const missing = mine.filter((m) => !store.lineupSubmission(m.id, team.id));
+  const next = missing[0];
+  const opponent = next && store.teamLabel(next.homeTeamId === team.id ? next.awayTeamId : next.homeTeamId);
+  return (
+    <Todo
+      to={href(team.gender, "matches")}
+      title="試合とメンバー提出・順位表"
+      done={missing.length === 0}
+      detail={
+        mine.length === 0
+          ? "提出が必要な試合はありません"
+          : next
+            ? `未提出 ${missing.length}試合（次：${matchDay(next.startsAt)} 対 ${opponent}）`
+            : `今後の${mine.length}試合はすべて提出済み`
+      }
+    />
   );
 }

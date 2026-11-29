@@ -4,7 +4,8 @@
 // サンプルとして「令和9年度 全日本学生選手権」と「令和9年度 春季東北学生リーグ」の2大会を用意しています。
 
 import { DEFAULT_SETTINGS } from "./settings";
-import { BaseStore, emptySnapshot, participationError, type DataStore, type NewMembership, type PaymentReport, type Snapshot, type TournamentPatch, type UniversityEntry } from "./store";
+import { roundRobin } from "./standings";
+import { BaseStore, emptySnapshot, lineupOpen, participationError, type DataStore, type MatchInput, type PublicLeague, type NewMembership, type PaymentReport, type Snapshot, type TournamentPatch, type UniversityEntry } from "./store";
 import type {
   Participation,
   AssetKind,
@@ -26,10 +27,14 @@ import type {
   TournamentUniversity,
   Uniform,
   University,
+  Match,
+  LineupEntry,
+  LineupSubmission,
 } from "./types";
 import { EMPTY_BANK, emptyPerson } from "./types";
+import { lineupErrors } from "./validation";
 
-const LS_KEY = "handball-entry-demo-v6";
+const LS_KEY = "handball-entry-demo-v7";
 const DB_NAME = "handball-entry-demo-photos";
 const DEMO_EMAIL = "demo@example.com";
 
@@ -53,6 +58,9 @@ interface DemoDb {
   assets: TeamAsset[];
   comments: ReviewComment[];
   payments: Payment[];
+  matches: Match[];
+  lineups: LineupEntry[];
+  lineupSubmissions: LineupSubmission[];
 }
 
 // ---- 写真（IndexedDB） ----
@@ -193,6 +201,7 @@ function seed(): DemoDb {
           fees: { entry: 25000, insurancePerPerson: 0, sponsorUniform: 30000, sponsorMode: "per_tournament" },
           lateAddUntil: "2027-05-06T18:00:00+09:00",
           paymentDeadline: "2027-04-13T23:59:59+09:00",
+          publicPage: true,
           agreementText:
             "リーグ戦への参加に当たり、大会要項「22. 同意事項」（健康管理・個人情報の使用・肖像権の使用・危機管理・責任の範囲・納入金の取り扱い・懲戒）に同意します。傷害保険には各チームの責任の下で必ず加入します。肖像権の使用に同意しない場合は、書面にて申し出ます。",
         },
@@ -221,6 +230,8 @@ function seed(): DemoDb {
       { id: "u-mori", name: "杜の都大学", kana: "モリノミヤコダイガク" },
       { id: "u-kita", name: "北上川大学", kana: "キタカミガワダイガク" },
       { id: "u-musa", name: "武蔵野テスト大学", kana: "ムサシノテストダイガク" },
+      { id: "u-aoba", name: "青葉山大学", kana: "アオバヤマダイガク" },
+      { id: "u-hiro", name: "広瀬川大学", kana: "ヒロセガワダイガク" },
     ],
     tus: [
       { tournamentId: NAT, universityId: "u-sample", regionId: "tohoku", men: true, women: true, menDivisionId: null, womenDivisionId: null },
@@ -230,6 +241,8 @@ function seed(): DemoDb {
       { tournamentId: LG, universityId: "u-sample", regionId: "lg-tohoku", men: true, women: true, menDivisionId: "lg-m1", womenDivisionId: "lg-w" },
       { tournamentId: LG, universityId: "u-mori", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null },
       { tournamentId: LG, universityId: "u-kita", regionId: "lg-tohoku", men: true, women: true, menDivisionId: "lg-m2", womenDivisionId: "lg-wb" },
+      { tournamentId: LG, universityId: "u-aoba", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null },
+      { tournamentId: LG, universityId: "u-hiro", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null },
     ],
     memberships: [],
     roster: [],
@@ -239,6 +252,9 @@ function seed(): DemoDb {
     assets: [],
     comments: [],
     payments: [],
+    matches: [],
+    lineups: [],
+    lineupSubmissions: [],
   };
   const mk = (tid: string, role: Role, universityId: string | null, regionId: string | null, email = DEMO_EMAIL, displayName = "デモ 利用者"): T<Membership> => ({
     id: newId(), tournamentId: tid, email, role, universityId, regionId, displayName, invitedAt: t,
@@ -285,10 +301,45 @@ function seed(): DemoDb {
   // 春季リーグ：杜の都大学（男子1部）が提出済み
   const moriLg = { ...filled(blankTeam(LG, "u-mori", "men", "lg-tohoku", "杜の都大学", "lg-m1"), moriRoster[0].id, 1), status: "submitted" as const, submittedAt: t };
 
-  db.roster = [...sampleRoster, ...moriRoster, ...kitaRoster, ...musaRoster];
-  db.teams = [sample, mori, kita, musa, moriLg];
-  db.entries = [...sampleEntries, ...entriesFor(mori.id, moriRoster), ...entriesFor(kita.id, kitaRoster), ...entriesFor(musa.id, musaRoster), ...entriesFor(moriLg.id, moriRoster)];
-  db.uniforms = [...fullUniforms(mori.id), ...fullUniforms(kita.id), ...fullUniforms(musa.id), ...fullUniforms(moriLg.id)];
+  // 春季リーグ 男子1部：サンプル大学・青葉山大学・広瀬川大学も確認済み（試合日程のサンプル用）
+  const aobaRoster = fullRoster("u-aoba", "men", 18, 3);
+  const hiroRoster = fullRoster("u-hiro", "men", 17, 7);
+  const sampleLg = { ...blankTeam(LG, "u-sample", "men", "lg-tohoku", "サンプル大学", "lg-m1"), status: "office_confirmed" as const, submittedAt: t };
+  sampleLg.escort = { name: "宮城 正樹", title: "教授（部長）", qualified: true, staffMemberId: staffSample.id };
+  const aobaLg = { ...filled(blankTeam(LG, "u-aoba", "men", "lg-tohoku", "青葉山大学", "lg-m1"), aobaRoster[0].id, 3), status: "office_confirmed" as const, submittedAt: t };
+  const hiroLg = { ...filled(blankTeam(LG, "u-hiro", "men", "lg-tohoku", "広瀬川大学", "lg-m1"), hiroRoster[0].id, 7), status: "office_confirmed" as const, submittedAt: t };
+  const lgNumbers = [1, 7, 10, 11, 13];
+  const sampleLgEntries: Entry[] = [
+    { id: newId(), teamId: sampleLg.id, personId: staffSample.id, isEntry: true, number: null, bench: true, title: "", insuranceOptIn: false },
+    ...samplePlayers.map((p, i) => ({ id: newId(), teamId: sampleLg.id, personId: p.id, isEntry: true, number: lgNumbers[i], bench: true, title: "", insuranceOptIn: false })),
+  ];
+
+  db.roster = [...sampleRoster, ...moriRoster, ...kitaRoster, ...musaRoster, ...aobaRoster, ...hiroRoster];
+  db.teams = [sample, mori, kita, musa, moriLg, sampleLg, aobaLg, hiroLg];
+  db.entries = [
+    ...sampleEntries, ...entriesFor(mori.id, moriRoster), ...entriesFor(kita.id, kitaRoster), ...entriesFor(musa.id, musaRoster), ...entriesFor(moriLg.id, moriRoster),
+    ...sampleLgEntries, ...entriesFor(aobaLg.id, aobaRoster), ...entriesFor(hiroLg.id, hiroRoster),
+  ];
+  db.uniforms = [...fullUniforms(mori.id), ...fullUniforms(kita.id), ...fullUniforms(musa.id), ...fullUniforms(moriLg.id), ...fullUniforms(sampleLg.id), ...fullUniforms(aobaLg.id), ...fullUniforms(hiroLg.id)];
+
+  // 男子1部の日程（総当たり3節）。第1節は確定済み、第2節は1試合が結果入力済み・未確定、第3節は予定
+  const days = ["2027-05-12", "2027-05-15", "2027-05-22"];
+  const venues = ["カメイアリーナ仙台", "宮城野体育館"];
+  const scores: ([number, number, number, number] | null)[] = [[14, 12, 28, 25], [10, 13, 24, 27], [11, 11, 23, 23], null, null, null];
+  let no = 0;
+  roundRobin([sampleLg.id, moriLg.id, aobaLg.id, hiroLg.id]).forEach((pairs, r) =>
+    pairs.forEach(([home, away], i) => {
+      const sc = scores[no];
+      no++;
+      db.matches.push({
+        id: newId(), tournamentId: LG, divisionId: "lg-m1", round: r + 1, matchNo: String(no),
+        startsAt: `${days[r]}T${i === 0 ? "10:00" : "12:00"}:00+09:00`, venue: venues[r % 2],
+        homeTeamId: home, awayTeamId: away, status: sc ? "finished" : "scheduled",
+        homeFirst: sc ? sc[0] : null, awayFirst: sc ? sc[1] : null, homeScore: sc ? sc[2] : null, awayScore: sc ? sc[3] : null,
+        note: "", confirmedAt: sc && no <= 2 ? t : null, updatedAt: t,
+      });
+    }),
+  );
   const c = (teamId: string, authorRole: string, action: ReviewComment["action"], body = "", authorEmail = "user@example.com"): ReviewComment => ({ id: newId(), teamId, authorEmail, authorRole, action, body, createdAt: t });
   db.comments = [
     c(mori.id, "team", "submit"),
@@ -369,6 +420,10 @@ export class DemoStore extends BaseStore implements DataStore {
       assets: inTeams(d.assets),
       comments: inTeams(d.comments),
       payments: d.payments.filter((p) => teamIds.has(p.teamId)),
+      matches: d.matches.filter((m) => m.tournamentId === tid),
+      lineups: d.lineups.filter((l) => teamIds.has(l.teamId)),
+      lineupSubmissions: d.lineupSubmissions.filter((l) => teamIds.has(l.teamId)),
+      teamNames: teams.map((tm) => ({ id: tm.id, name: tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "", gender: tm.gender, divisionId: tm.divisionId })),
     };
   }
 
@@ -580,12 +635,83 @@ export class DemoStore extends BaseStore implements DataStore {
               name: p.name,
               shortName: p.shortName,
               features: p.features,
-              settings: { ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil, paymentDeadline: p.paymentDeadline },
+              settings: {
+                ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees,
+                agreementText: p.agreementText, lateAddUntil: p.lateAddUntil, paymentDeadline: p.paymentDeadline, lineupDeadlineMinutes: p.lineupDeadlineMinutes, publicPage: p.publicPage,
+              },
             }
           : t,
       );
     });
   }
+  // ---- 試合（リーグ） ----
+  async saveMatches(list: MatchInput[]) {
+    for (const m of list) {
+      if (!m.homeTeamId || !m.awayTeamId) throw new Error("対戦する2チームを選んでください。");
+      if (m.homeTeamId === m.awayTeamId) throw new Error("同じチーム同士の試合は登録できません。");
+    }
+    this.commit((d) => {
+      for (const m of list) {
+        const existing = m.id ? d.matches.find((x) => x.id === m.id) : undefined;
+        if (existing) Object.assign(existing, m, { updatedAt: now() });
+        else d.matches.push({ ...m, id: newId(), tournamentId: d.currentTournamentId, confirmedAt: null, updatedAt: now() });
+      }
+    });
+  }
+  async deleteMatch(id: string) {
+    this.commit((d) => {
+      d.matches = d.matches.filter((m) => m.id !== id);
+      d.lineups = d.lineups.filter((l) => l.matchId !== id);
+      d.lineupSubmissions = d.lineupSubmissions.filter((l) => l.matchId !== id);
+    });
+  }
+  async confirmMatch(id: string, confirmed: boolean) {
+    const m = this.match(id);
+    if (confirmed && (m?.homeScore == null || m?.awayScore == null)) throw new Error("スコアを入力してから確定してください。");
+    this.commit((d) => {
+      d.matches = d.matches.map((x) => (x.id === id ? { ...x, confirmedAt: confirmed ? now() : null, updatedAt: now() } : x));
+    });
+  }
+  async submitLineup(matchId: string, teamId: string, entryIds: string[], captainEntryId: string | null) {
+    const m = this.match(matchId);
+    if (!m) throw new Error("試合が見つかりません。");
+    if (teamId !== m.homeTeamId && teamId !== m.awayTeamId) throw new Error("このチームはこの試合に出場しません。");
+    const isOffice = this.myRoles().includes("office") && this.actingRole === "office";
+    if (!isOffice && !lineupOpen(m, this.settings().lineupDeadlineMinutes)) throw new Error("メンバー提出の締切を過ぎています。変更が必要な場合は主催者にご連絡ください。");
+    const members = this.members(teamId);
+    if (entryIds.some((id) => !members.some((x) => x.id === id))) throw new Error("エントリーしていない人が含まれています。");
+    const errors = lineupErrors(members, entryIds, captainEntryId, this.settings());
+    if (errors.length) throw new Error(errors[0]);
+    this.commit((d) => {
+      d.lineups = d.lineups.filter((l) => !(l.matchId === matchId && l.teamId === teamId));
+      let letter = 0;
+      for (const id of entryIds) {
+        const e = d.entries.find((x) => x.id === id)!;
+        const p = d.roster.find((x) => x.id === e.personId)!;
+        d.lineups.push({ matchId, teamId, entryId: id, isCaptain: id === captainEntryId, officerLetter: p.kind === "staff" ? String.fromCharCode(65 + letter++) : "" });
+      }
+      d.lineupSubmissions = d.lineupSubmissions.filter((l) => !(l.matchId === matchId && l.teamId === teamId));
+      d.lineupSubmissions.push({ matchId, teamId, submittedAt: now(), submittedBy: DEMO_EMAIL });
+    });
+  }
+  async publicLeague(tournamentId: string): Promise<PublicLeague | null> {
+    const d = this.db;
+    const t = d.tournaments.find((x) => x.id === tournamentId);
+    if (!t || !t.settings.publicPage) return null;
+    const matches = d.matches.filter((m) => m.tournamentId === tournamentId && m.status !== "cancelled");
+    const ids = new Set(matches.flatMap((m) => [m.homeTeamId, m.awayTeamId]));
+    return {
+      name: t.name,
+      shortName: t.shortName,
+      startDate: t.settings.startDate,
+      divisions: d.divisions.filter((x) => x.tournamentId === tournamentId).map(({ id, name, gender, sortOrder }) => ({ id, name, gender, sortOrder })),
+      teams: d.teams
+        .filter((tm) => ids.has(tm.id))
+        .map((tm) => ({ id: tm.id, name: tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "", gender: tm.gender, divisionId: tm.divisionId })),
+      matches: matches.map((m) => (m.confirmedAt ? m : { ...m, homeFirst: null, awayFirst: null, homeScore: null, awayScore: null })),
+    };
+  }
+
   async addUniversity(name: string, kana: string, regionId: string, p: UniversityEntry) {
     const men = p.participation !== "women";
     const women = p.participation !== "men";

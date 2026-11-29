@@ -131,6 +131,10 @@ export interface TournamentSettings {
   paymentDeadline: string;
   /** 成年年齢（未成年判定） */
   adultAge: number;
+  /** 試合ごとのメンバー提出の締切（試合開始の何分前まで。リーグ） */
+  lineupDeadlineMinutes: number;
+  /** 日程・結果・順位表をログインなしで見られる公開ページを出すか */
+  publicPage: boolean;
   images: { face: ImageRule; group: ImageRule; logo: ImageRule };
   /** パンフレットの文字数上限 */
   textLimits: { name: number; highSchool: number; faculty: number; teamComment: number };
@@ -504,4 +508,56 @@ export function emptyMember(teamId: string, kind: MemberKind): Member {
     dopingConsentChecked: false,
     updatedAt: "",
   };
+}
+
+// ---------------------------------------------------------------------
+// 試合（リーグ戦）
+// ---------------------------------------------------------------------
+export type MatchStatus = "scheduled" | "postponed" | "finished" | "forfeit" | "cancelled";
+export const MATCH_STATUS_LABEL: Record<MatchStatus, string> = {
+  scheduled: "予定",
+  postponed: "延期",
+  finished: "終了",
+  forfeit: "没収試合",
+  cancelled: "中止",
+};
+
+export interface Match {
+  id: string;
+  tournamentId: string;
+  divisionId: string | null;
+  /** 節（第1節＝1） */
+  round: number | null;
+  matchNo: string;
+  /** 開始日時（ISO形式） */
+  startsAt: string | null;
+  venue: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  status: MatchStatus;
+  homeFirst: number | null;
+  awayFirst: number | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  note: string;
+  /** 結果を確定した日時（確定すると公開ページにスコアが出る） */
+  confirmedAt: string | null;
+  updatedAt: string;
+}
+
+/** 試合ごとのメンバー（ベンチに入る選手・役員）1名分 */
+export interface LineupEntry {
+  matchId: string;
+  teamId: string;
+  entryId: string;
+  isCaptain: boolean;
+  /** 役員の記号（A〜E） */
+  officerLetter: string;
+}
+
+export interface LineupSubmission {
+  matchId: string;
+  teamId: string;
+  submittedAt: string;
+  submittedBy: string | null;
 }

@@ -33,6 +33,7 @@ export function OfficeDashboard() {
         <div className="status-row">
           <h2>全体の申込状況</h2>
           <div className="row">
+            {f.matches && <a className="btn primary" href={href("office", "matches")}>試合日程・結果</a>}
             <a className="btn" href={href("office", "settings")}>大会の設定</a>
             <a className="btn" href={href("office", "users")}>大学・担当者の登録</a>
           </div>

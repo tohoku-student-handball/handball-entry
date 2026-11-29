@@ -5,7 +5,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_SETTINGS } from "./settings";
-import { BaseStore, emptySnapshot, participationError, type DataStore, type NewMembership, type PaymentReport, type TournamentPatch, type UniversityEntry } from "./store";
+import { BaseStore, emptySnapshot, participationError, type DataStore, type MatchInput, type PublicLeague, type TeamName, type NewMembership, type PaymentReport, type TournamentPatch, type UniversityEntry } from "./store";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabaseConfig";
 import type {
   Participation,
@@ -27,6 +27,9 @@ import type {
   TournamentSettings,
   TournamentUniversity,
   Uniform,
+  Match,
+  LineupEntry,
+  LineupSubmission,
 } from "./types";
 import { ALL_FEATURES, EMPTY_BANK } from "./types";
 
@@ -174,6 +177,42 @@ const membershipFromRow = (r: Row): Membership & { tournamentId: string } => ({
   regionId: (r.region_id as string) ?? null,
   displayName: str(r.display_name),
   invitedAt: (r.invited_at as string) ?? null,
+});
+
+const matchFromRow = (r: Row): Match => ({
+  id: str(r.id),
+  tournamentId: str(r.tournament_id),
+  divisionId: (r.division_id as string) ?? null,
+  round: num(r.round),
+  matchNo: str(r.match_no),
+  startsAt: (r.starts_at as string) ?? null,
+  venue: str(r.venue),
+  homeTeamId: str(r.home_team_id),
+  awayTeamId: str(r.away_team_id),
+  status: r.status as Match["status"],
+  homeFirst: num(r.home_first),
+  awayFirst: num(r.away_first),
+  homeScore: num(r.home_score),
+  awayScore: num(r.away_score),
+  note: str(r.note),
+  confirmedAt: (r.confirmed_at as string) ?? null,
+  updatedAt: str(r.updated_at),
+});
+
+const matchToRow = (m: MatchInput) => ({
+  division_id: m.divisionId,
+  round: m.round,
+  match_no: m.matchNo,
+  starts_at: m.startsAt,
+  venue: m.venue,
+  home_team_id: m.homeTeamId,
+  away_team_id: m.awayTeamId,
+  status: m.status,
+  home_first: m.homeFirst,
+  away_first: m.awayFirst,
+  home_score: m.homeScore,
+  away_score: m.awayScore,
+  note: m.note,
 });
 
 /** メールのリンクのエラーを日本語にする */
@@ -346,6 +385,25 @@ export class LiveStore extends BaseStore implements DataStore {
       regions, divisions, universities, tournamentUniversities: tus, teams, roster,
       entries: inTeams(entries), uniforms: inTeams(uniforms), assets: inTeams(assets), comments: inTeams(comments), payments: inTeams(payments),
     });
+    if (s.tournaments.find((t) => t.id === tid)?.features.matches) {
+      // 試合（更新 002 を当てる前のデータベースでは表がないので、読めなくても他の画面は動かす）
+      try {
+        const [matches, lineups, subs, names] = await Promise.all([
+          this.all("matches", matchFromRow, ["tournament_id", tid]),
+          this.all("lineups", (r): LineupEntry => ({ matchId: str(r.match_id), teamId: str(r.team_id), entryId: str(r.entry_id), isCaptain: !!r.is_captain, officerLetter: str(r.officer_letter) })),
+          this.all("lineup_submissions", (r): LineupSubmission => ({ matchId: str(r.match_id), teamId: str(r.team_id), submittedAt: str(r.submitted_at), submittedBy: (r.submitted_by as string) ?? null })),
+          this.client.rpc("tournament_team_names", { p_tournament: tid }),
+        ]);
+        fail(names.error);
+        const matchIds = new Set(matches.map((m) => m.id));
+        s.matches = matches;
+        s.lineups = lineups.filter((l) => matchIds.has(l.matchId));
+        s.lineupSubmissions = subs.filter((l) => matchIds.has(l.matchId));
+        s.teamNames = ((names.data ?? []) as Row[]).map((r): TeamName => ({ id: str(r.id), name: str(r.name), gender: r.gender as Gender, divisionId: (r.division_id as string) ?? null }));
+      } catch (e) {
+        console.warn("試合の情報を読み込めませんでした（更新 002 が未適用の可能性）", e);
+      }
+    }
     this.setSnapshot(s);
   }
 
@@ -525,13 +583,62 @@ export class LiveStore extends BaseStore implements DataStore {
     await this.refresh();
   }
 
+  // ---- 試合（リーグ） ----
+
+  async saveMatches(list: MatchInput[]) {
+    for (const m of list) {
+      if (!m.homeTeamId || !m.awayTeamId) throw new Error("対戦する2チームを選んでください。");
+      if (m.homeTeamId === m.awayTeamId) throw new Error("同じチーム同士の試合は登録できません。");
+    }
+    const inserts = list.filter((m) => !m.id).map((m) => ({ ...matchToRow(m), tournament_id: this.snap.tournamentId }));
+    if (inserts.length) fail((await this.client.from("matches").insert(inserts)).error);
+    for (const m of list.filter((x) => x.id)) fail((await this.client.from("matches").update(matchToRow(m)).eq("id", m.id!)).error);
+    await this.refresh();
+  }
+  async deleteMatch(id: string) {
+    fail((await this.client.from("matches").delete().eq("id", id)).error);
+    await this.refresh();
+  }
+  async confirmMatch(id: string, confirmed: boolean) {
+    const m = this.match(id);
+    if (confirmed && (m?.homeScore == null || m?.awayScore == null)) throw new Error("スコアを入力してから確定してください。");
+    fail((await this.client.from("matches").update({ confirmed_at: confirmed ? new Date().toISOString() : null }).eq("id", id)).error);
+    await this.refresh();
+  }
+  async submitLineup(matchId: string, teamId: string, entryIds: string[], captainEntryId: string | null) {
+    fail((await this.client.rpc("submit_lineup", { p_match: matchId, p_team: teamId, p_entries: entryIds, p_captain: captainEntryId })).error);
+    await this.refresh();
+  }
+  async publicLeague(tournamentId: string): Promise<PublicLeague | null> {
+    const { data, error } = await this.client.rpc("public_league", { p_tournament: tournamentId });
+    fail(error);
+    if (!data) return null;
+    const d = data as Row & { divisions: Row[]; teams: Row[]; matches: Row[] };
+    return {
+      name: str(d.name),
+      shortName: str(d.shortName),
+      startDate: str(d.startDate),
+      divisions: d.divisions.map((x) => ({ id: str(x.id), name: str(x.name), gender: x.gender as Gender, sortOrder: Number(x.sortOrder) })),
+      teams: d.teams.map((x) => ({ id: str(x.id), name: str(x.name), gender: x.gender as Gender, divisionId: (x.divisionId as string) ?? null })),
+      matches: d.matches.map((x) => ({
+        id: str(x.id), tournamentId, divisionId: (x.divisionId as string) ?? null, round: num(x.round), matchNo: str(x.matchNo), startsAt: (x.startsAt as string) ?? null,
+        venue: str(x.venue), homeTeamId: str(x.homeTeamId), awayTeamId: str(x.awayTeamId), status: x.status as Match["status"],
+        homeFirst: num(x.homeFirst), awayFirst: num(x.awayFirst), homeScore: num(x.homeScore), awayScore: num(x.awayScore),
+        note: str(x.note), confirmedAt: x.confirmed ? "confirmed" : null, updatedAt: "",
+      })),
+    };
+  }
+
   // ---- 事務局（主催者） ----
 
   async saveTournament(p: TournamentPatch) {
     if (!p.name.trim()) throw new Error("大会名を入力してください。");
     const { data: cur, error: e1 } = await this.client.from("tournaments").select("settings").eq("id", this.snap.tournamentId).single();
     fail(e1);
-    const settings = { ...((cur as Row).settings as object), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil, paymentDeadline: p.paymentDeadline };
+    const settings = {
+      ...((cur as Row).settings as object), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil, paymentDeadline: p.paymentDeadline,
+      lineupDeadlineMinutes: p.lineupDeadlineMinutes, publicPage: p.publicPage,
+    };
     const { error } = await this.client
       .from("tournaments")
       .update({ name: p.name, short_name: p.shortName, start_date: p.startDate, entry_deadline: p.entryDeadlineAt, settings, features: p.features })

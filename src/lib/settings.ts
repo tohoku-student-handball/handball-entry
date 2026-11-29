@@ -34,6 +34,8 @@ export const DEFAULT_SETTINGS: TournamentSettings = {
   lateAddUntil: "",
   paymentDeadline: "",
   adultAge: 18,
+  lineupDeadlineMinutes: 30,
+  publicPage: false,
   images: {
     face,
     group: { types: JPEG_PNG, minShortSide: 1200, aspect: null, maxMB: 20, storeLongSide: 3000 },

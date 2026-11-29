@@ -7,6 +7,7 @@ import { GENDER_LABEL, ROLE_LABEL, type Gender, type Role } from "@/lib/types";
 import { AssetsPage } from "./AssetsPage";
 import { ConfirmButton } from "./ConfirmButton";
 import { EntryPage } from "./EntryPage";
+import { LineupPage, OfficeMatchDetail, OfficeMatches, PublicPage, TeamMatches } from "./Matches";
 import { Login, NotRegistered } from "./Login";
 import { OfficeDashboard } from "./OfficeDashboard";
 import { OfficeUsers } from "./OfficeUsers";
@@ -32,6 +33,8 @@ const TEAM_TITLES: Record<string, string> = {
   submit: "最終確認・提出",
   payment: "参加費の振込",
   print: "申込書の印刷",
+  matches: "試合とメンバー提出",
+  lineup: "メンバー提出",
 };
 
 /** 画面全体。mode="demo" はブラウザ内保存の試作品、"live" は Supabase につなぐ本番 */
@@ -57,6 +60,9 @@ export function App({ mode }: { mode: "demo" | "live" }) {
 
 function Root() {
   const store = useStore();
+  const route = useRoute();
+  // 公開ページ（#public--大会ID）はログインなしで見られる
+  if (route[0] === "public" && route[1]) return <PublicPage tournamentId={route[1]} />;
   if (store.mode === "live") {
     const live = store as LiveStore;
     if (!store.email()) return <Login store={live} />;
@@ -83,6 +89,8 @@ function Shell() {
   // 開いた画面に権限がなければ、最初の役割の画面へ
   const allowed = area !== null && roles.includes(area);
   useEffect(() => {
+    // 公開ページへ移るときは、役割の画面へ戻さない
+    if (!allowed && window.location.hash.startsWith("#public--")) return;
     if (!allowed) {
       const r = roles[0];
       if (r === "team") {
@@ -131,14 +139,18 @@ function Shell() {
     else if (section === "submit") body = <SubmitPage team={team} />;
     else if (section === "payment") body = <PaymentPage key={team.id} team={team} />;
     else if (section === "print") body = <PrintView team={team} />;
+    else if (section === "matches" && f.matches) body = <TeamMatches team={team} />;
+    else if (section === "lineup" && f.matches && sub) body = <LineupPage key={sub} team={team} matchId={sub} />;
     else body = <TeamHome team={team} />;
-    if (section && TEAM_TITLES[section]) {
+    if (section === "lineup") {
+      crumbs = [{ label: "トップ", to: href(gender) }, { label: TEAM_TITLES.matches, to: href(gender, "matches") }, { label: TEAM_TITLES.lineup }];
+    } else if (section && TEAM_TITLES[section]) {
       crumbs = [{ label: "トップ", to: href(gender) }];
       if (sub) crumbs.push({ label: TEAM_TITLES[section], to: href(gender, section) });
       crumbs.push({ label: sub ? (sub.startsWith("new-") ? "追加" : "編集") : TEAM_TITLES[section] });
     }
   } else {
-    const [, section, id] = route;
+    const [, section, id, extra] = route;
     const myRegion = store.myMemberships().find((m) => m.role === "region")?.regionId;
     subtitle = area === "office" ? tour.organizer || "大会事務局" : `${store.region(myRegion ?? "")?.name ?? ""}地区学連`;
     const team = id ? store.team(id) : undefined;
@@ -157,6 +169,21 @@ function Shell() {
     } else if (area === "office" && section === "users") {
       body = <OfficeUsers />;
       crumbs = [{ label: "一覧", to: href("office") }, { label: "大学・担当者の登録" }];
+    } else if (area === "office" && f.matches && section === "matches") {
+      body = <OfficeMatches />;
+      crumbs = [{ label: "一覧", to: href("office") }, { label: "試合日程・結果" }];
+    } else if (area === "office" && f.matches && section === "match" && id) {
+      body = <OfficeMatchDetail matchId={id} />;
+      crumbs = [{ label: "一覧", to: href("office") }, { label: "試合日程・結果", to: href("office", "matches") }, { label: "メンバー表" }];
+    } else if (area === "office" && f.matches && section === "lineup" && id && extra) {
+      const t = store.team(extra);
+      body = t ? <LineupPage key={id + extra} team={t} matchId={id} asOffice /> : <p className="card">このチームは見つかりませんでした。</p>;
+      crumbs = [
+        { label: "一覧", to: href("office") },
+        { label: "試合日程・結果", to: href("office", "matches") },
+        { label: "メンバー表", to: href("office", "match", id) },
+        { label: `${store.teamLabel(extra)}のメンバー（主催者が代理で提出）` },
+      ];
     } else if (area === "office" && section === "settings") {
       body = <TournamentSettingsPage key={tour.id} />;
       crumbs = [{ label: "一覧", to: href("office") }, { label: "大会の設定" }];
@@ -203,7 +230,7 @@ function Shell() {
       {store instanceof DemoStore && (
         <div className="demo-wrap no-print">
           <div className="demo-banner">
-            試作品（M3：参加費・入金まで＋参加区分）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
+            試作品（ML1：リーグの試合日程・メンバー提出・順位表・公開ページまで）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
             上の大会名で「全日本」と「春季リーグ」を、「チーム担当者／地区学連／事務局」で役割を切り替えられます。
             <ConfirmButton
               className="btn link"

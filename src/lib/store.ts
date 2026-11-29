@@ -32,6 +32,10 @@ import type {
   TournamentUniversity,
   Uniform,
   University,
+  Match,
+  MatchStatus,
+  LineupEntry,
+  LineupSubmission,
 } from "./types";
 import { ALL_FEATURES, toMember } from "./types";
 
@@ -58,6 +62,48 @@ export interface Snapshot {
   assets: TeamAsset[];
   comments: ReviewComment[];
   payments: Payment[];
+  /** 試合（いま開いている大会） */
+  matches: Match[];
+  /** 試合ごとのメンバー（自チームの分。主催者は全チーム） */
+  lineups: LineupEntry[];
+  lineupSubmissions: LineupSubmission[];
+  /** 大会のチーム名（対戦相手の表示用。名前と部だけ） */
+  teamNames: TeamName[];
+}
+
+export interface TeamName {
+  id: string;
+  name: string;
+  gender: Gender;
+  divisionId: string | null;
+}
+
+/** 試合の登録・変更の内容（id がなければ新しく登録） */
+export interface MatchInput {
+  id?: string;
+  divisionId: string | null;
+  round: number | null;
+  matchNo: string;
+  startsAt: string | null;
+  venue: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  status: MatchStatus;
+  homeFirst: number | null;
+  awayFirst: number | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  note: string;
+}
+
+/** 公開ページに出す内容（ログインなしで読める。個人情報は含まない） */
+export interface PublicLeague {
+  name: string;
+  shortName: string;
+  startDate: string;
+  divisions: { id: string; name: string; gender: Gender; sortOrder: number }[];
+  teams: TeamName[];
+  matches: Match[];
 }
 
 /** 参加大学の登録内容（参加区分と、リーグの部） */
@@ -104,6 +150,10 @@ export function emptySnapshot(): Snapshot {
     assets: [],
     comments: [],
     payments: [],
+    matches: [],
+    lineups: [],
+    lineupSubmissions: [],
+    teamNames: [],
   };
 }
 
@@ -126,6 +176,8 @@ export interface TournamentPatch {
   agreementText: string;
   lateAddUntil: string;
   paymentDeadline: string;
+  lineupDeadlineMinutes: number;
+  publicPage: boolean;
   features: Features;
 }
 
@@ -164,6 +216,14 @@ export interface DataStore {
   assets(teamId: string): TeamAsset[];
   comments(teamId: string): ReviewComment[];
   payment(teamId: string): Payment | undefined;
+  /** 試合（開始日時の順） */
+  matches(): Match[];
+  match(id: string): Match | undefined;
+  /** チームの表示名（対戦相手も可） */
+  teamLabel(teamId: string): string;
+  teamNames(): TeamName[];
+  lineup(matchId: string, teamId: string): LineupEntry[];
+  lineupSubmission(matchId: string, teamId: string): LineupSubmission | undefined;
 
   // ---- 大会の切り替え ----
   selectTournament(id: string): Promise<void>;
@@ -199,6 +259,17 @@ export interface DataStore {
   reviewPayment(teamId: string, status: PaymentStatus, amountDue: number, note: string): Promise<void>;
   saveRegionBank(regionId: string, bank: BankAccount): Promise<void>;
   saveDivisionFee(divisionId: string, fee: number | null): Promise<void>;
+
+  // ---- 試合（リーグ） ----
+  /** 試合の登録・変更（まとめて。結果の入力もこれで行う） */
+  saveMatches(list: MatchInput[]): Promise<void>;
+  deleteMatch(id: string): Promise<void>;
+  /** 結果を確定する（公開ページにスコアが出る）／確定を取り消す */
+  confirmMatch(id: string, confirmed: boolean): Promise<void>;
+  /** 試合ごとのメンバーを提出（まとめて置き換え） */
+  submitLineup(matchId: string, teamId: string, entryIds: string[], captainEntryId: string | null): Promise<void>;
+  /** 公開ページの内容（ログインなしで読める）。公開がオフなら null */
+  publicLeague(tournamentId: string): Promise<PublicLeague | null>;
 
   // ---- 事務局（主催者） ----
   saveTournament(patch: TournamentPatch): Promise<void>;
@@ -334,6 +405,26 @@ export abstract class BaseStore {
   payment(teamId: string) {
     return this.snap.payments.find((p) => p.teamId === teamId);
   }
+  matches() {
+    return [...this.snap.matches].sort(compareMatches);
+  }
+  match(id: string) {
+    return this.snap.matches.find((m) => m.id === id);
+  }
+  teamNames() {
+    return this.snap.teamNames;
+  }
+  teamLabel(teamId: string) {
+    const t = this.snap.teams.find((x) => x.id === teamId);
+    if (t) return t.displayName || this.university(t.universityId)?.name || "";
+    return this.snap.teamNames.find((x) => x.id === teamId)?.name ?? "（不明なチーム）";
+  }
+  lineup(matchId: string, teamId: string) {
+    return this.snap.lineups.filter((l) => l.matchId === matchId && l.teamId === teamId);
+  }
+  lineupSubmission(matchId: string, teamId: string) {
+    return this.snap.lineupSubmissions.find((l) => l.matchId === matchId && l.teamId === teamId);
+  }
   comments(teamId: string) {
     return this.snap.comments.filter((c) => c.teamId === teamId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
@@ -351,6 +442,20 @@ export abstract class BaseStore {
     this.photoCache.delete(path);
   }
   protected abstract fetchPhoto(path: string): Promise<Blob | undefined>;
+}
+
+/** 試合の並び順：開始日時 → 試合番号 */
+export function compareMatches(a: Match, b: Match) {
+  return (a.startsAt ?? "9999").localeCompare(b.startsAt ?? "9999") || a.matchNo.localeCompare(b.matchNo, "ja", { numeric: true });
+}
+
+/** メンバー提出の締切（開始の何分前か）。開始日時がなければ null */
+export function lineupDeadline(m: Match, minutes: number): Date | null {
+  return m.startsAt ? new Date(new Date(m.startsAt).getTime() - minutes * 60_000) : null;
+}
+export function lineupOpen(m: Match, minutes: number, nowMs = Date.now()): boolean {
+  const d = lineupDeadline(m, minutes);
+  return m.status === "scheduled" && !!d && nowMs <= d.getTime();
 }
 
 // ---- 画面から使う入口 ----

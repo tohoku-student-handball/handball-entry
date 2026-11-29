@@ -305,3 +305,24 @@ export function paymentDiff(due: number, paid: number | null) {
   if (paid === null) return null;
   return paid - due;
 }
+
+/**
+ * 試合ごとのメンバーの確認（データベースの submit_lineup と同じルール）。
+ * members はチームのエントリー、selected は選んだエントリーの id。
+ */
+export function lineupErrors(members: Member[], selected: string[], captainId: string | null, s: TournamentSettings): string[] {
+  const L = s.limits;
+  const chosen = members.filter((m) => selected.includes(m.id));
+  const players = chosen.filter((m) => m.kind === "player");
+  const staff = chosen.filter((m) => m.kind === "staff");
+  const errors: string[] = [];
+  if (chosen.some((m) => m.kind === "player" && !m.isEntry)) errors.push("エントリーしていない選手が含まれています。");
+  if (players.length === 0) errors.push("選手を選んでください。");
+  if (over(players.length, L.benchPlayerMax)) errors.push(`ベンチに入れる選手は${L.benchPlayerMax}名までです（いま${players.length}名）。`);
+  if (over(staff.length, L.benchStaffMax)) errors.push(`ベンチに入れる役員は${L.benchStaffMax}名までです（いま${staff.length}名）。`);
+  const foreign = players.filter((m) => m.foreignStatus === "foreign").length;
+  if (over(foreign, L.foreignGameEntryMax)) errors.push(`留学生は${L.foreignGameEntryMax}名までです（いま${foreign}名）。`);
+  if (players.some((m) => m.foreignStatus === "short_term")) errors.push("短期留学生は出場できません。");
+  if (players.length > 0 && (!captainId || !players.some((m) => m.id === captainId))) errors.push("主将を、選んだ選手の中から1名指定してください。");
+  return errors;
+}

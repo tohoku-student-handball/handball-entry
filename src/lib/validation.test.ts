@@ -254,3 +254,26 @@ describe("振込名義と差額", () => {
     expect(paymentDiff(25000, null)).toBeNull();
   });
 });
+
+import { lineupErrors } from "./validation";
+import { DEFAULT_SETTINGS as DS } from "./settings";
+describe("試合ごとのメンバー", () => {
+  const mk = (id: string, kind: "player" | "staff", extra: Record<string, unknown> = {}) =>
+    ({ id, kind, isEntry: true, foreignStatus: "none", ...extra }) as unknown as import("./types").Member;
+  const members = [mk("s1", "staff"), ...Array.from({ length: 18 }, (_, i) => mk(`p${i}`, "player"))];
+  it("選手と主将がいれば問題なし", () => {
+    expect(lineupErrors(members, ["s1", "p0", "p1"], "p0", DS)).toEqual([]);
+  });
+  it("主将が選ばれていない・役員を主将にした", () => {
+    expect(lineupErrors(members, ["p0"], null, DS)).toHaveLength(1);
+    expect(lineupErrors(members, ["s1", "p0"], "s1", DS)).toHaveLength(1);
+  });
+  it("選手の上限（16名）", () => {
+    const ids = members.filter((m) => m.kind === "player").map((m) => m.id).slice(0, 17);
+    expect(lineupErrors(members, ids, "p0", DS)[0]).toContain("16名まで");
+  });
+  it("上限0は制限なし", () => {
+    const ids = members.filter((m) => m.kind === "player").map((m) => m.id);
+    expect(lineupErrors(members, ids, "p0", { ...DS, limits: { ...DS.limits, benchPlayerMax: 0 } })).toEqual([]);
+  });
+});

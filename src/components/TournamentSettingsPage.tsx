@@ -29,6 +29,12 @@ function toLocalInput(iso: string) {
   return d.toISOString().slice(0, 16);
 }
 
+/** 公開ページのURL（このシステムのURL＋#public--大会ID） */
+export function publicUrl(tournamentId: string) {
+  if (typeof window === "undefined") return "";
+  return `${window.location.origin}${window.location.pathname}#public--${tournamentId}`;
+}
+
 /** A-2 大会の設定（主催者が画面から変更。プログラムの変更は不要） */
 export function TournamentSettingsPage() {
   const store = useStore();
@@ -44,6 +50,8 @@ export function TournamentSettingsPage() {
     agreementText: s.agreementText,
     lateAddUntil: s.lateAddUntil,
     paymentDeadline: s.paymentDeadline,
+    lineupDeadlineMinutes: s.lineupDeadlineMinutes ?? 30,
+    publicPage: !!s.publicPage,
     features: { ...tour.features },
   });
   const [payDeadline, setPayDeadline] = useState(s.paymentDeadline ? toLocalInput(s.paymentDeadline) : "");
@@ -142,6 +150,27 @@ export function TournamentSettingsPage() {
           <textarea id="set-agreement" rows={5} value={p.agreementText} onChange={(e) => setP({ ...p, agreementText: e.target.value })} />
         </Field>
       </section>
+
+      {p.features.matches && (
+        <section className="card">
+          <h3>試合とメンバー提出・公開ページ</h3>
+          <Field label="試合ごとのメンバー提出の締切（試合開始の何分前まで）" hint="この時刻を過ぎると、チームはメンバーを変更できません（主催者は代わりに変更できます）。">
+            <input id="set-lineup-deadline" type="number" inputMode="numeric" min={0} value={p.lineupDeadlineMinutes} onChange={(e) => setP({ ...p, lineupDeadlineMinutes: Number(e.target.value) })} />
+          </Field>
+          <label className="check">
+            <input id="set-public" type="checkbox" checked={p.publicPage} onChange={(e) => setP({ ...p, publicPage: e.target.checked })} />
+            <span>日程・結果・順位表を、ログインなしで見られる公開ページに出す</span>
+          </label>
+          <p className="hint">
+            公開ページには、大会名・部・大学名・日程・会場と、<strong>主催者が「確定」したスコアだけ</strong>が出ます。選手の名前などの個人情報は出ません。
+          </p>
+          {p.publicPage && (
+            <p className="small">
+              公開ページのURL：<a href={publicUrl(tour.id)} target="_blank" rel="noreferrer" className="break">{publicUrl(tour.id)}</a>
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="card">
         <h3>この大会で使う機能</h3>
