@@ -71,8 +71,11 @@ export function StandingsTable({ rows, name, highlight }: { rows: StandingRow[];
         <tbody>
           {rows.map((r) => (
             <tr key={r.teamId} className={r.teamId === highlight ? "row-mine" : ""}>
-              <td className="num">{r.rank}</td>
-              <td className="team-cell">{name(r.teamId)}</td>
+              <td className="num">{r.rank || "－"}</td>
+              <td className="team-cell">
+                {name(r.teamId)}
+                {r.rank === 0 && <span className="muted small block">オープン参加</span>}
+              </td>
               <td className="num">{r.played}</td>
               <td className="num">{r.won}</td>
               <td className="num">{r.drawn}</td>
@@ -85,7 +88,9 @@ export function StandingsTable({ rows, name, highlight }: { rows: StandingRow[];
           ))}
         </tbody>
       </table>
-      <p className="hint pad-x">勝ち2・引き分け1・負け0。勝ち点が同じときは、①当該チーム同士の勝ち点 ②当該チーム同士の得失点差 ③全試合の得失点差 ④総得点 の順で比べます。確定した試合だけを数えます。</p>
+      <p className="hint pad-x">勝ち2・引き分け1・負け0。勝ち点が同じときは、①当該チーム同士の勝ち点 ②当該チーム同士の得失点差 ③全試合の得失点差 ④総得点 の順で比べます。確定した試合だけを数えます。
+        {rows.some((r) => r.rank === 0) && "オープン参加のチームは順位をつけず、その試合はほかのチームの成績に含めません。"}
+      </p>
     </div>
   );
 }
@@ -168,7 +173,8 @@ function divisionStandings(divisionId: string, teams: TeamName[], matches: Match
     ids.add(m.homeTeamId);
     ids.add(m.awayTeamId);
   });
-  return { rows: computeStandings([...ids], list), matches: list };
+  const open = new Set(teams.filter((t) => t.open).map((t) => t.id));
+  return { rows: computeStandings([...ids], list, open), matches: list };
 }
 
 // ---------------------------------------------------------------------

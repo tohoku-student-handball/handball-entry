@@ -474,6 +474,20 @@ select test.expect_count('公式記録のない試合は読めない', $q$select
 select test.expect_count('公開ページに「公式記録あり」が出る', $q$select 1 from jsonb_array_elements(public.public_league((select id from lg_id)) -> 'matches') x where (x ->> 'hasRecord')::boolean$q$, 1);
 reset role;
 
+\echo '--- オープン参加'
+set role authenticated;
+select test.login('league-office@example.com');
+update tournament_universities set men_open = true where university_id = 'dddddddd-0000-0000-0000-000000000004';
+select test.expect_count('主催者はオープン参加を付けられる', $q$select 1 from tournament_team_names((select lg from ids)) where open$q$, 1);
+select test.login('team-a@example.com');
+select test.expect_fail('チームはオープン参加を変えられない（0件でなく拒否）',
+  $q$do $d$ begin update tournament_universities set men_open = false where university_id = 'dddddddd-0000-0000-0000-000000000004'; if not found then raise exception '更新されなかった'; end if; end $d$$q$);
+select test.expect_count('相手がオープン参加かどうかは見える', $q$select 1 from tournament_team_names((select lg from ids)) where open and id = '44444444-0000-0000-0000-000000000004'$q$, 1);
+reset role;
+set role anon;
+select test.expect_count('公開ページにオープン参加が出る', $q$select 1 from jsonb_array_elements(public.public_league((select id from lg_id)) -> 'teams') x where (x ->> 'open')::boolean$q$, 1);
+reset role;
+
 \echo '--- チームの申込を始める（作った行を読み戻す）'
 reset role;
 insert into universities (id, name) values ('99999999-0000-0000-0000-000000000009', '仙台テスト大学');

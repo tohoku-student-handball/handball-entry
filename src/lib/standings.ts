@@ -58,23 +58,32 @@ function tally(teamIds: string[], matches: Result[]): Map<string, StandingRow> {
 /**
  * 順位表を計算します。teamIds は部に属するすべてのチーム（試合がなくても表に出す）。
  * matches はその部の試合（未確定のものが混ざっていてもよい。自動で除きます）。
+ * openIds はオープン参加のチーム：その試合はほかのチームの成績に含めず、順位もつけない（rank は 0。表の最後に出す）。
  */
-export function computeStandings(teamIds: string[], matches: Match[]): StandingRow[] {
+export function computeStandings(teamIds: string[], matches: Match[], openIds: Set<string> = new Set()): StandingRow[] {
   const counted = matches.filter(countsForStandings);
-  const all = tally(teamIds, counted);
+  const regular = teamIds.filter((id) => !openIds.has(id));
+  const regularMatches = counted.filter((m) => !openIds.has(m.homeTeamId) && !openIds.has(m.awayTeamId));
+  const all = tally(regular, regularMatches);
   const overall = [...all.values()];
 
   // 勝ち点でグループに分け、グループ内を直接対決などで並べる
   const byPoints = new Map<number, StandingRow[]>();
   for (const r of overall) byPoints.set(r.points, [...(byPoints.get(r.points) ?? []), r]);
   const sorted: StandingRow[][] = [];
-  for (const pts of [...byPoints.keys()].sort((a, b) => b - a)) sorted.push(...splitTies(byPoints.get(pts)!, counted));
+  for (const pts of [...byPoints.keys()].sort((a, b) => b - a)) sorted.push(...splitTies(byPoints.get(pts)!, regularMatches));
 
   let rank = 1;
   const result: StandingRow[] = [];
   for (const group of sorted) {
     for (const r of group) result.push({ ...r, rank });
     rank += group.length;
+  }
+  // オープン参加のチーム：自分の試合の成績だけを出し、順位はつけない
+  const open = teamIds.filter((id) => openIds.has(id));
+  if (open.length) {
+    const own = tally(teamIds, counted);
+    for (const id of open) result.push({ ...own.get(id)!, rank: 0 });
   }
   return result;
 }

@@ -12,6 +12,7 @@ import {
   type Role,
   type TournamentUniversity,
 } from "@/lib/types";
+import { BulkInvite, BulkMembers, BulkUniversities } from "./BulkRegister";
 import { ConfirmButton } from "./ConfirmButton";
 import { Field } from "./Field";
 import { ActionButton, formatDateTime } from "./ui";
@@ -50,6 +51,7 @@ export function OfficeUsers() {
         <h3>参加大学の登録</h3>
         <p className="hint">
           この大会に参加する大学と、参加区分（男子のみ・女子のみ・男女両方）{isLeague ? "・部" : "・所属地区"}を登録します。
+          {isLeague && "「オープン参加」にしたチームは、試合はしますが順位をつけず、その試合はほかのチームの成績に含めません。"}
           チームの担当者は、ここで登録した区分のチームだけを作れます。
         </p>
         <div className="grid3 wide-first">
@@ -132,6 +134,9 @@ export function OfficeUsers() {
         </details>
       </section>
 
+      <BulkUniversities />
+      <BulkMembers />
+
       <section className="card stack">
         <h3>担当者の登録と招待</h3>
         <p className="hint">
@@ -192,6 +197,7 @@ export function OfficeUsers() {
 
       <section className="card flush">
         <h3 className="pad">登録済みの担当者（{memberships.length}名）</h3>
+        <div className="pad"><BulkInvite /></div>
         <div className="table-wrap">
           <table className="grid-table">
             <thead>
@@ -266,16 +272,27 @@ function UniversityRow({ tu, name, isLeague }: { tu: TournamentUniversity; name:
         (["men", "women"] as Gender[]).map((g) => (
           <td key={g}>
             {(g === "men" ? tu.men : tu.women) ? (
-              <select
-                aria-label={`${name}の${GENDER_LABEL[g]}の部`}
-                value={(g === "men" ? tu.menDivisionId : tu.womenDivisionId) ?? ""}
-                onChange={(e) => run(store.setUniversityDivision(tu.universityId, g, e.target.value || null))}
-              >
-                <option value="">未設定</option>
-                {store.divisions(g).map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
+              <span className="div-cell">
+                <select
+                  aria-label={`${name}の${GENDER_LABEL[g]}の部`}
+                  value={(g === "men" ? tu.menDivisionId : tu.womenDivisionId) ?? ""}
+                  onChange={(e) => run(store.setUniversityDivision(tu.universityId, g, e.target.value || null))}
+                >
+                  <option value="">未設定</option>
+                  {store.divisions(g).map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+                <label className="check compact small">
+                  <input
+                    type="checkbox"
+                    aria-label={`${name}の${GENDER_LABEL[g]}をオープン参加にする`}
+                    checked={!!(g === "men" ? tu.menOpen : tu.womenOpen)}
+                    onChange={(e) => run(store.setUniversityOpen(tu.universityId, g, e.target.checked))}
+                  />
+                  <span>オープン参加</span>
+                </label>
+              </span>
             ) : (
               <span className="muted">—</span>
             )}

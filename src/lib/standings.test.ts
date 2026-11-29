@@ -66,6 +66,17 @@ describe("順位表", () => {
   });
 });
 
+describe("オープン参加", () => {
+  it("オープン参加のチームとの試合は、ほかのチームの成績に含めず、順位もつけない", () => {
+    const rows = computeStandings(["A", "B", "O"], [m("A", "B", 20, 25), m("A", "O", 40, 10), m("O", "B", 30, 20)], new Set(["O"]));
+    expect(rows.map((r) => [r.teamId, r.rank, r.played, r.points])).toEqual([
+      ["B", 1, 1, 2],
+      ["A", 2, 1, 0],
+      ["O", 0, 2, 2],
+    ]);
+  });
+});
+
 describe("総当たりの組み合わせ", () => {
   it("4チームなら3節・6試合で、どの組も1回ずつ", () => {
     const r = roundRobin(["A", "B", "C", "D"]);

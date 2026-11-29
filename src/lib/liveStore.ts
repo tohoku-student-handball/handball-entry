@@ -393,6 +393,7 @@ export class LiveStore extends BaseStore implements DataStore {
         universityId: str(r.university_id), regionId: str(r.region_id),
         men: r.men !== false, women: r.women !== false,
         menDivisionId: (r.men_division_id as string) ?? null, womenDivisionId: (r.women_division_id as string) ?? null,
+        menOpen: !!r.men_open, womenOpen: !!r.women_open,
       }), ["tournament_id", tid]),
       this.all("teams", teamFromRow, ["tournament_id", tid]),
       this.all("roster_people", personFromRow, ["academic_year", year]),
@@ -431,7 +432,7 @@ export class LiveStore extends BaseStore implements DataStore {
         s.lineups = lineups.filter((l) => matchIds.has(l.matchId));
         s.lineupSubmissions = subs.filter((l) => matchIds.has(l.matchId));
         s.events = events.filter((e) => matchIds.has(e.matchId));
-        s.teamNames = ((names.data ?? []) as Row[]).map((r): TeamName => ({ id: str(r.id), name: str(r.name), gender: r.gender as Gender, divisionId: (r.division_id as string) ?? null }));
+        s.teamNames = ((names.data ?? []) as Row[]).map((r): TeamName => ({ id: str(r.id), name: str(r.name), gender: r.gender as Gender, divisionId: (r.division_id as string) ?? null, open: !!r.open }));
       } catch (e) {
         console.warn("試合の情報を読み込めませんでした（更新 002 が未適用の可能性）", e);
       }
@@ -651,7 +652,7 @@ export class LiveStore extends BaseStore implements DataStore {
       shortName: str(d.shortName),
       startDate: str(d.startDate),
       divisions: d.divisions.map((x) => ({ id: str(x.id), name: str(x.name), gender: x.gender as Gender, sortOrder: Number(x.sortOrder) })),
-      teams: d.teams.map((x) => ({ id: str(x.id), name: str(x.name), gender: x.gender as Gender, divisionId: (x.divisionId as string) ?? null })),
+      teams: d.teams.map((x) => ({ id: str(x.id), name: str(x.name), gender: x.gender as Gender, divisionId: (x.divisionId as string) ?? null, open: !!x.open })),
       matches: d.matches.map((x) => ({
         id: str(x.id), tournamentId, divisionId: (x.divisionId as string) ?? null, round: num(x.round), matchNo: str(x.matchNo), startsAt: (x.startsAt as string) ?? null,
         venue: str(x.venue), homeTeamId: str(x.homeTeamId), awayTeamId: str(x.awayTeamId), status: x.status as Match["status"],
@@ -768,6 +769,7 @@ export class LiveStore extends BaseStore implements DataStore {
     const { error } = await this.client.from("tournament_universities").insert({
       tournament_id: this.snap.tournamentId, university_id: id, region_id: regionId, men, women,
       men_division_id: men ? p.menDivisionId : null, women_division_id: women ? p.womenDivisionId : null,
+      ...(p.menOpen ? { men_open: true } : {}), ...(p.womenOpen ? { women_open: true } : {}),
     });
     if (error && /duplicate/i.test(error.message)) throw new Error("この大学はすでに登録されています。");
     fail(error);
@@ -787,6 +789,10 @@ export class LiveStore extends BaseStore implements DataStore {
     if (!men) patch.men_division_id = null;
     if (!women) patch.women_division_id = null;
     fail((await this.client.from("tournament_universities").update(patch).eq("tournament_id", this.snap.tournamentId).eq("university_id", universityId)).error);
+    await this.refresh();
+  }
+  async setUniversityOpen(universityId: string, gender: Gender, open: boolean) {
+    fail((await this.client.from("tournament_universities").update({ [gender === "men" ? "men_open" : "women_open"]: open }).eq("tournament_id", this.snap.tournamentId).eq("university_id", universityId)).error);
     await this.refresh();
   }
   async addMembership(m: NewMembership) {

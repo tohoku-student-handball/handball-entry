@@ -28,8 +28,9 @@ export function Login({ store }: { store: LiveStore }) {
     <main className="container narrow">
       <section className="card stack">
         <div>
-          <p className="muted small">全日本学生ハンドボール選手権大会</p>
+          <p className="muted small">東北学生ハンドボール連盟 大会申込システム</p>
           <h1>申込システムにログイン</h1>
+          <p className="small"><a href="#help--team">はじめての方へ：使い方（チーム担当者向け）</a>　<a href="#help--scorer">記録員向け</a></p>
         </div>
         {!sent ? (
           <form
@@ -42,7 +43,7 @@ export function Login({ store }: { store: LiveStore }) {
               });
             }}
           >
-            <Field label="メールアドレス" hint="事務局から案内を受け取ったメールアドレスを入力してください。パスワードは不要です。">
+            <Field label="メールアドレス" hint="主催者から案内を受け取ったメールアドレスを入力してください。パスワードは不要です。">
               <input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
             <button type="submit" className="btn primary block" disabled={busy}>

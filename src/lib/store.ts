@@ -83,6 +83,8 @@ export interface TeamName {
   name: string;
   gender: Gender;
   divisionId: string | null;
+  /** オープン参加（順位をつけない） */
+  open?: boolean;
 }
 
 /** 試合の登録・変更の内容（id がなければ新しく登録） */
@@ -119,6 +121,8 @@ export interface UniversityEntry {
   participation: Participation;
   menDivisionId: string | null;
   womenDivisionId: string | null;
+  menOpen?: boolean;
+  womenOpen?: boolean;
 }
 
 /** 参加区分を外してよいか（その区分のチームがすでにあれば外せない） */
@@ -306,6 +310,8 @@ export interface DataStore {
   setUniversityDivision(universityId: string, gender: Gender, divisionId: string | null): Promise<void>;
   /** 参加区分を変える。申込を始めたチームがある区分は外せない */
   setUniversityParticipation(universityId: string, participation: Participation): Promise<void>;
+  /** オープン参加（試合はするが順位をつけない）を付ける・外す */
+  setUniversityOpen(universityId: string, gender: Gender, open: boolean): Promise<void>;
   addMembership(m: NewMembership): Promise<void>;
   removeMembership(id: string): Promise<void>;
   sendLoginLink(email: string): Promise<void>;

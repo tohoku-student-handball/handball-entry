@@ -106,7 +106,7 @@ export function TeamHome({ team }: { team: Team }) {
           />
           <Todo
             to={href(g, "entry")}
-            title="エントリー（この大会の背番号・ベンチ）"
+            title="エントリー（この大会に出る人と背番号）"
             done={entryErrors === 0 && entries.length > 0 && staff.length > 0}
             detail={`選手 ${entries.length}名（上限：${limitLabel(s.limits.playerEntryMax)}）・役員 ${staff.length}名（上限：${limitLabel(s.limits.staffMax)}）${f.pamphlet ? `・氏名のみ ${players.length - entries.length}名` : ""}${entryErrors ? `・要修正 ${entryErrors}件` : ""}`}
           />

@@ -9,6 +9,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { EntryPage } from "./EntryPage";
 import { LineupPage, OfficeMatchDetail, OfficeMatches, PublicPage, TeamMatches } from "./Matches";
 import { RecordPage, ScorerHome } from "./Record";
+import { HelpPage, helpFor } from "./Help";
 import { Login, NotRegistered } from "./Login";
 import { OfficeDashboard } from "./OfficeDashboard";
 import { OfficeUsers } from "./OfficeUsers";
@@ -64,6 +65,8 @@ function Root() {
   const route = useRoute();
   // 公開ページ（#public--大会ID）はログインなしで見られる
   if (route[0] === "public" && route[1]) return <PublicPage tournamentId={route[1]} />;
+  // 使い方（ログインなしでも見られる）
+  if (route[0] === "help") return <HelpPage id={route[1] ?? "team"} />;
   if (store.mode === "live") {
     const live = store as LiveStore;
     if (!store.email()) return <Login store={live} />;
@@ -92,7 +95,7 @@ function Shell() {
   const allowed = area !== null && roles.includes(area);
   useEffect(() => {
     // 公開ページへ移るときは、役割の画面へ戻さない
-    if (!allowed && window.location.hash.startsWith("#public--")) return;
+    if (!allowed && /^#(public|help)/.test(window.location.hash)) return;
     if (!allowed) {
       const r = roles[0];
       if (r === "team") {
@@ -214,11 +217,14 @@ function Shell() {
               <TournamentSwitcher />
               <p className="uni">{subtitle}</p>
             </div>
-            {store.mode === "live" && (
-              <button className="btn link on-primary" onClick={() => (getStore() as LiveStore).signOut()}>
-                ログアウト
-              </button>
-            )}
+            <span className="top-actions">
+              <a className="btn link on-primary" href={href("help", helpFor(area))}>使い方</a>
+              {store.mode === "live" && (
+                <button className="btn link on-primary" onClick={() => (getStore() as LiveStore).signOut()}>
+                  ログアウト
+                </button>
+              )}
+            </span>
           </div>
           {roles.length > 1 && (
             <nav className="role-switch" aria-label="役割の切り替え">

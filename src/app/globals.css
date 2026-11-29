@@ -514,3 +514,16 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; max-width: 100%
 .stats-table td.team-cell { white-space: normal; min-width: 6em; }
 .clock-bar input.clock-input { width: 5.2em !important; flex: none; }
 .edit-row input.clock-input { width: 5em !important; }
+.div-cell { display: grid; gap: 4px; }
+.div-cell .check { padding: 0; gap: 6px; }
+.div-cell .check input { width: 18px; height: 18px; }
+
+/* ---- 使い方のページ ---- */
+.top-actions { display: flex; gap: 4px; align-items: center; flex: none; }
+.tab-link { display: inline-block; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); text-decoration: none; font-size: 0.9rem; }
+.tab-link.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+.help-title { font-size: 1.3rem; margin: 0; }
+.help-section h2 { font-size: 1.1rem; margin: 0; }
+.help-steps, .help-notes { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; line-height: 1.7; }
+.help-toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 24px; }
+@media (max-width: 600px) { .help-toc ol { columns: 1; } }

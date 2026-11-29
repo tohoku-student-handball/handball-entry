@@ -249,7 +249,7 @@ function seed(): DemoDb {
       { tournamentId: LG, universityId: "u-mori", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null },
       { tournamentId: LG, universityId: "u-kita", regionId: "lg-tohoku", men: true, women: true, menDivisionId: "lg-m2", womenDivisionId: "lg-wb" },
       { tournamentId: LG, universityId: "u-aoba", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null },
-      { tournamentId: LG, universityId: "u-hiro", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null },
+      { tournamentId: LG, universityId: "u-hiro", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null, menOpen: true },
     ],
     memberships: [],
     roster: [],
@@ -486,7 +486,7 @@ export class DemoStore extends BaseStore implements DataStore {
       lineups: d.lineups.filter((l) => teamIds.has(l.teamId)),
       lineupSubmissions: d.lineupSubmissions.filter((l) => teamIds.has(l.teamId)),
       events: d.events.filter((e) => d.matches.some((m) => m.id === e.matchId && m.tournamentId === tid)),
-      teamNames: teams.map((tm) => ({ id: tm.id, name: tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "", gender: tm.gender, divisionId: tm.divisionId })),
+      teamNames: teams.map((tm) => ({ id: tm.id, name: tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "", gender: tm.gender, divisionId: tm.divisionId, open: this.isOpen(d, tm) })),
     };
   }
 
@@ -775,7 +775,7 @@ export class DemoStore extends BaseStore implements DataStore {
       divisions: d.divisions.filter((x) => x.tournamentId === tournamentId).map(({ id, name, gender, sortOrder }) => ({ id, name, gender, sortOrder })),
       teams: d.teams
         .filter((tm) => ids.has(tm.id))
-        .map((tm) => ({ id: tm.id, name: tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "", gender: tm.gender, divisionId: tm.divisionId })),
+        .map((tm) => ({ id: tm.id, name: tm.displayName || d.universities.find((u) => u.id === tm.universityId)?.name || "", gender: tm.gender, divisionId: tm.divisionId, open: this.isOpen(d, tm) })),
       matches: matches.map((m) =>
         m.confirmedAt ? m : { ...m, homeFirst: null, awayFirst: null, homeScore: null, awayScore: null, recordStatus: m.recordStatus === "completed" ? "in_progress" : m.recordStatus },
       ),
@@ -916,7 +916,10 @@ export class DemoStore extends BaseStore implements DataStore {
         u = { id: newId(), name: trimmed, kana: kana.trim() };
         d.universities.push(u);
       }
-      d.tus.push({ tournamentId: tid, universityId: u.id, regionId, men, women, menDivisionId: men ? p.menDivisionId : null, womenDivisionId: women ? p.womenDivisionId : null });
+      d.tus.push({
+        tournamentId: tid, universityId: u.id, regionId, men, women, menDivisionId: men ? p.menDivisionId : null, womenDivisionId: women ? p.womenDivisionId : null,
+        menOpen: men && !!p.menOpen, womenOpen: women && !!p.womenOpen,
+      });
     });
   }
   async setUniversityDivision(universityId: string, gender: Gender, divisionId: string | null) {
@@ -940,6 +943,17 @@ export class DemoStore extends BaseStore implements DataStore {
           : x,
       );
     });
+  }
+  async setUniversityOpen(universityId: string, gender: Gender, open: boolean) {
+    this.commit((d) => {
+      d.tus = d.tus.map((x) =>
+        x.tournamentId === d.currentTournamentId && x.universityId === universityId ? { ...x, [gender === "men" ? "menOpen" : "womenOpen"]: open } : x,
+      );
+    });
+  }
+  private isOpen(d: DemoDb, tm: Team) {
+    const tu = d.tus.find((x) => x.tournamentId === tm.tournamentId && x.universityId === tm.universityId);
+    return !!(tm.gender === "men" ? tu?.menOpen : tu?.womenOpen);
   }
   async addMembership(m: NewMembership) {
     const email = m.email.trim().toLowerCase();

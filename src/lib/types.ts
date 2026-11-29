@@ -215,6 +215,9 @@ export interface TournamentUniversity {
   women: boolean;
   menDivisionId: string | null;
   womenDivisionId: string | null;
+  /** オープン参加（試合はするが順位をつけない） */
+  menOpen?: boolean;
+  womenOpen?: boolean;
 }
 
 export type Participation = "men" | "women" | "both";

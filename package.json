@@ -9,7 +9,8 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "preview:build": "node scripts/build-preview.mjs"
+    "preview:build": "node scripts/build-preview.mjs",
+    "manuals:build": "node scripts/build-manuals.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",
