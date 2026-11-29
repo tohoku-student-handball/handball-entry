@@ -425,6 +425,12 @@ export class LiveStore extends BaseStore implements DataStore {
     await this.refresh();
   }
 
+  async addLateEntry(teamId: string, personId: string, number: number) {
+    const { error } = await this.client.from("entries").insert({ team_id: teamId, person_id: personId, is_entry: true, number, bench: false });
+    fail(error);
+    await this.refresh();
+  }
+
   async saveUniforms(teamId: string, uniforms: Uniform[]) {
     const keep = uniforms.filter((u) => u.id).map((u) => u.id);
     const old = this.uniforms(teamId).filter((u) => !keep.includes(u.id));
@@ -485,7 +491,7 @@ export class LiveStore extends BaseStore implements DataStore {
     if (!p.name.trim()) throw new Error("大会名を入力してください。");
     const { data: cur, error: e1 } = await this.client.from("tournaments").select("settings").eq("id", this.snap.tournamentId).single();
     fail(e1);
-    const settings = { ...((cur as Row).settings as object), limits: p.limits, fees: p.fees, agreementText: p.agreementText };
+    const settings = { ...((cur as Row).settings as object), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil };
     const { error } = await this.client
       .from("tournaments")
       .update({ name: p.name, short_name: p.shortName, start_date: p.startDate, entry_deadline: p.entryDeadlineAt, settings, features: p.features })

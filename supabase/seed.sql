@@ -28,12 +28,13 @@ from t, (values
 
 -- 春季東北学生リーグ（1段階承認：東北学連）
 -- 値は「令和8年度 第61回 東北学生ハンドボール春季リーグ戦 大会要項」に合わせた仮置き（令和9年度の要項が出たら「大会の設定」で変更）
+-- lateAddUntil：提出後も新規登録選手を追加できる期限（代表者会議の開始時刻。令和8年度は5月7日18時）
 with t as (
   insert into public.tournaments (name, short_name, kind, academic_year, season, organizer, review_flow, status, start_date, entry_deadline, settings, features)
   values (
     '令和9年度 東北学生ハンドボール春季リーグ戦', '春季リーグ', 'league', 2027, 'spring', '東北学生ハンドボール連盟', 'one_step', 'preparing',
     '2027-05-12', '2027-04-13 23:59:59+09',
-    '{"limits":{"staffMax":5,"playerEntryMax":0,"benchStaffMax":5,"benchPlayerMax":16,"foreignEntryMax":0,"foreignGameEntryMax":0,"numberMin":1,"numberMax":99},"fees":{"entry":25000,"insurancePerPerson":0,"sponsorUniform":30000,"sponsorMode":"per_tournament"},"agreementText":"リーグ戦への参加に当たり、大会要項「22. 同意事項」（健康管理・個人情報の使用・肖像権の使用・危機管理・責任の範囲・納入金の取り扱い・懲戒）に同意します。傷害保険には各チームの責任の下で必ず加入します。肖像権の使用に同意しない場合は、書面にて申し出ます。"}'::jsonb,
+    '{"limits":{"staffMax":5,"playerEntryMax":0,"benchStaffMax":5,"benchPlayerMax":16,"foreignEntryMax":0,"foreignGameEntryMax":0,"numberMin":1,"numberMax":99},"fees":{"entry":25000,"insurancePerPerson":0,"sponsorUniform":30000,"sponsorMode":"per_tournament"},"lateAddUntil":"2027-05-06T18:00:00+09:00","agreementText":"リーグ戦への参加に当たり、大会要項「22. 同意事項」（健康管理・個人情報の使用・肖像権の使用・危機管理・責任の範囲・納入金の取り扱い・懲戒）に同意します。傷害保険には各チームの責任の下で必ず加入します。肖像権の使用に同意しない場合は、書面にて申し出ます。"}'::jsonb,
     '{"pamphlet":false,"insurance":false,"travel":false,"matches":true,"escort":true,"paper":true,"consentForm":true,"coachLicense":true}'::jsonb
   )
   returning id

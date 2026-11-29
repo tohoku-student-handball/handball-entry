@@ -186,6 +186,7 @@ function seed(): DemoDb {
           entryDeadlineAt: "2027-04-13T23:59:59+09:00",
           limits: { ...DEFAULT_SETTINGS.limits, staffMax: 5, playerEntryMax: 0, foreignEntryMax: 0, foreignGameEntryMax: 0 },
           fees: { entry: 25000, insurancePerPerson: 0, sponsorUniform: 30000, sponsorMode: "per_tournament" },
+          lateAddUntil: "2027-05-06T18:00:00+09:00",
           agreementText:
             "リーグ戦への参加に当たり、大会要項「22. 同意事項」（健康管理・個人情報の使用・肖像権の使用・危機管理・責任の範囲・納入金の取り扱い・懲戒）に同意します。傷害保険には各チームの責任の下で必ず加入します。肖像権の使用に同意しない場合は、書面にて申し出ます。",
         },
@@ -421,6 +422,16 @@ export class DemoStore extends BaseStore implements DataStore {
       this.touchTeam(d, teamId);
     });
   }
+  async addLateEntry(teamId: string, personId: string, number: number) {
+    const p = this.person(personId);
+    if (!p || p.kind !== "player") throw new Error("提出後に追加できるのは、新規登録の選手だけです。");
+    if (!Number.isInteger(number) || number < 1) throw new Error("追加する選手の背番号を入力してください。");
+    if (this.entries(teamId).some((e) => e.isEntry && e.number === number)) throw new Error(`背番号${number}はすでに使われています。`);
+    this.commit((d) => {
+      d.entries.push({ id: newId(), teamId, personId, isEntry: true, number, bench: false, title: "", insuranceOptIn: false });
+      d.comments.push({ id: newId(), teamId, authorEmail: DEMO_EMAIL, authorRole: "team", action: "note", body: `新規登録選手を追加：${p.name}（背番号${number}）`, createdAt: now() });
+    });
+  }
   async saveUniforms(teamId: string, uniforms: Uniform[]) {
     this.commit((d) => {
       d.uniforms = [...d.uniforms.filter((u) => u.teamId !== teamId), ...uniforms.map((u) => ({ ...u, id: u.id || newId(), teamId }))];
@@ -506,7 +517,7 @@ export class DemoStore extends BaseStore implements DataStore {
               name: p.name,
               shortName: p.shortName,
               features: p.features,
-              settings: { ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees, agreementText: p.agreementText },
+              settings: { ...t.settings, name: p.name, startDate: p.startDate, entryDeadlineAt: p.entryDeadlineAt, entryDeadline: p.entryDeadlineAt.slice(0, 10), limits: p.limits, fees: p.fees, agreementText: p.agreementText, lateAddUntil: p.lateAddUntil },
             }
           : t,
       );

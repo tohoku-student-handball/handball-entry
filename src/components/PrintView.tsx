@@ -15,6 +15,8 @@ export function PrintView({ team }: { team: Team }) {
   const nameOnly = members.filter((m) => m.kind === "player" && !m.isEntry);
   const uniforms = store.uniforms(team.id);
   const f = store.features();
+  // 「様式Ⅰ・Ⅲ」は全日本の申込様式の呼び方。リーグでは使わない
+  const national = store.tournament().kind === "national";
   const division = store.division(team.divisionId);
   const fees = feeSummary(members, s, { insurance: f.insurance, entryFee: division?.entryFee });
   const draft = !["submitted", "region_approved", "office_confirmed"].includes(team.status);
@@ -38,7 +40,7 @@ export function PrintView({ team }: { team: Team }) {
 
       <article className="sheet">
         {draft && <p className="draft-mark">下書き（未提出）</p>}
-        <p className="sheet-form">{f.paper ? "様式Ⅰ" : "申込内容の控え"}</p>
+        <p className="sheet-form">{national ? "様式Ⅰ" : "申込内容の控え"}</p>
         <h2 className="sheet-title">
           {s.name}
           <br />
@@ -113,7 +115,7 @@ export function PrintView({ team }: { team: Team }) {
       {f.escort && (
       <article className="sheet page-break">
         {draft && <p className="draft-mark">下書き（未提出）</p>}
-        <p className="sheet-form">様式Ⅲ</p>
+        {national && <p className="sheet-form">様式Ⅲ</p>}
         <h2 className="sheet-title">
           {s.name}
           <br />

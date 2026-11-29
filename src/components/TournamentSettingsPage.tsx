@@ -41,9 +41,11 @@ export function TournamentSettingsPage() {
     limits: { ...s.limits },
     fees: { ...s.fees },
     agreementText: s.agreementText,
+    lateAddUntil: s.lateAddUntil,
     features: { ...tour.features },
   });
   const [deadline, setDeadline] = useState(toLocalInput(s.entryDeadlineAt));
+  const [lateAdd, setLateAdd] = useState(s.lateAddUntil ? toLocalInput(s.lateAddUntil) : "");
   const [saved, setSaved] = useState(false);
   const setLimit = (k: keyof TournamentPatch["limits"], v: string) => setP({ ...p, limits: { ...p.limits, [k]: Number(v) } });
   const setFee = (k: keyof typeof FEE_LABEL, v: string) => setP({ ...p, fees: { ...p.fees, [k]: Number(v) } });
@@ -69,6 +71,12 @@ export function TournamentSettingsPage() {
             <input id="set-deadline" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
           </Field>
         </div>
+        <Field
+          label="新規登録選手を追加できる期限（日本時間）"
+          hint="提出後でも、この日時までは新規登録選手だけを追加できます（背番号の変更・削除はできません）。東北学生リーグの春季は代表者会議の開始時刻。空にすると追加できません。"
+        >
+          <input id="set-late-add" type="datetime-local" value={lateAdd} onChange={(e) => setLateAdd(e.target.value)} />
+        </Field>
       </section>
 
       <section className="card">
@@ -128,7 +136,7 @@ export function TournamentSettingsPage() {
           onClick={async () => {
             setSaved(false);
             if (!deadline) throw new Error("申込締切を入力してください。");
-            await store.saveTournament({ ...p, entryDeadlineAt: `${deadline}:00+09:00` });
+            await store.saveTournament({ ...p, entryDeadlineAt: `${deadline}:00+09:00`, lateAddUntil: lateAdd ? `${lateAdd}:00+09:00` : "" });
             setSaved(true);
           }}
           busyLabel="保存中…"

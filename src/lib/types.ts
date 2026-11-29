@@ -125,6 +125,8 @@ export interface TournamentSettings {
   };
   /** 提出前に同意してもらう事項（空なら同意欄を出さない） */
   agreementText: string;
+  /** 提出後も新規登録選手を追加できる期限（ISO形式。空なら追加できない。リーグの代表者会議など） */
+  lateAddUntil: string;
   /** 成年年齢（未成年判定） */
   adultAge: number;
   images: { face: ImageRule; group: ImageRule; logo: ImageRule };

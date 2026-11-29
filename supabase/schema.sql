@@ -51,6 +51,8 @@ drop function if exists public.can_view_team(uuid) cascade;
 drop function if exists public.team_is_editable(uuid) cascade;
 drop function if exists public.can_edit_team(uuid) cascade;
 drop function if exists public.can_view_university(uuid) cascade;
+drop function if exists public.late_add_open(uuid) cascade;
+drop function if exists public.entries_after_late_add() cascade;
 drop function if exists public.can_edit_roster(uuid, int) cascade;
 drop function if exists public.team_id_from_path(text) cascade;
 drop function if exists public.uuid_from_path(text) cascade;
@@ -351,6 +353,18 @@ language sql stable security definer set search_path = public as $$
       or exists (select 1 from teams tm where tm.id = team and is_office(tm.tournament_id))
 $$;
 
+-- 提出後でも「新規登録選手の追加」ができる期間か（大会の設定 settings.lateAddUntil まで。リーグの代表者会議など）
+create function public.late_add_open(team uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from teams tm join tournaments t on t.id = tm.tournament_id
+    where tm.id = team
+      and tm.status in ('submitted', 'region_approved', 'office_confirmed')
+      and coalesce(t.settings ->> 'lateAddUntil', '') <> ''
+      and now() <= (t.settings ->> 'lateAddUntil')::timestamptz
+  )
+$$;
+
 -- その大学の部員名簿を見られるか（その大学の担当者・その大学が参加する大会の地区学連・事務局）
 create function public.can_view_university(univ uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -495,9 +509,35 @@ begin
       and p.academic_year = t.academic_year
   ) into ok;
   if not ok then raise exception 'この人は、このチームの部員名簿に入っていません。'; end if;
+  -- 提出後の追加（新規登録選手）：選手だけ・背番号必須・重複不可
+  if tg_op = 'INSERT' and not team_is_editable(new.team_id) and not exists (
+       select 1 from teams tm where tm.id = new.team_id and is_office(tm.tournament_id)) then
+    if not exists (select 1 from roster_people p where p.id = new.person_id and p.kind = 'player') then
+      raise exception '提出後に追加できるのは、新規登録の選手だけです。';
+    end if;
+    if new.number is null or not new.is_entry then raise exception '追加する選手の背番号を入力してください。'; end if;
+    if exists (select 1 from entries e where e.team_id = new.team_id and e.number = new.number and e.is_entry) then
+      raise exception '背番号%はすでに使われています。', new.number;
+    end if;
+    new.bench := false;
+  end if;
   return new;
 end
 $$;
+-- 提出後に追加したときは、主催者が見る履歴に残す
+create function public.entries_after_late_add() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who text;
+begin
+  if not team_is_editable(new.team_id) then
+    select name into who from roster_people where id = new.person_id;
+    insert into review_comments (team_id, author_email, author_role, action, body)
+    values (new.team_id, current_email(), 'team', 'note', '新規登録選手を追加：' || coalesce(who, '') || '（背番号' || new.number || '）');
+  end if;
+  return new;
+end
+$$;
+create trigger entries_late_add after insert on public.entries for each row execute function public.entries_after_late_add();
 create trigger entries_check before insert or update on public.entries for each row execute function public.entries_before_write();
 
 create function public.mark_team_in_progress() returns trigger
@@ -597,7 +637,8 @@ create policy teams_update on public.teams for update to authenticated using (ca
 create policy teams_delete on public.teams for delete to authenticated using (is_office(tournament_id));
 
 create policy entries_select on public.entries for select to authenticated using (can_view_team(team_id));
-create policy entries_insert on public.entries for insert to authenticated with check (can_edit_team(team_id));
+create policy entries_insert on public.entries for insert to authenticated
+  with check (can_edit_team(team_id) or (is_team_user(team_id) and late_add_open(team_id)));
 create policy entries_update on public.entries for update to authenticated using (can_edit_team(team_id)) with check (can_edit_team(team_id));
 create policy entries_delete on public.entries for delete to authenticated using (can_edit_team(team_id));
 

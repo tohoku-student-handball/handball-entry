@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { STAFF_TITLES, toMember, type Entry, type RosterPerson, type Team } from "@/lib/types";
-import { entryLimitErrors, lockReason, over, validateTeam } from "@/lib/validation";
+import { entryLimitErrors, lateAddOpen, lockReason, over, validateTeam } from "@/lib/validation";
+import { formatDateTime } from "./ui";
 import { IssueList } from "./Field";
 import { go, href } from "./router";
 import { ActionButton, LockBanner, namedIssues } from "./ui";
@@ -98,6 +99,8 @@ export function EntryPage({ team }: { team: Team }) {
           </p>
         )}
       </section>
+
+      {locked && lateAddOpen(team, s) && <LateAdd team={team} />}
 
       <fieldset className="plain stack" disabled={!!locked}>
         <section className="card flush">
@@ -242,5 +245,60 @@ function Counter({ label, value, max }: { label: string; value: number; max: num
         <small>{max > 0 ? `/${max}` : "（制限なし）"}</small>
       </span>
     </div>
+  );
+}
+
+/** 提出後の新規登録選手の追加（代表者会議まで）。追加だけができ、既存の背番号の変更・削除はできない */
+function LateAdd({ team }: { team: Team }) {
+  const store = useStore();
+  const s = store.settings();
+  const entered = new Set(store.entries(team.id).map((e) => e.personId));
+  const candidates = store.roster(team.universityId, team.gender).filter((p) => p.active && p.kind === "player" && !entered.has(p.id));
+  const [numbers, setNumbers] = useState<Record<string, string>>({});
+  return (
+    <section className="card stack late-add">
+      <h3>新規登録選手の追加</h3>
+      <p>
+        <strong>{formatDateTime(s.lateAddUntil)}</strong>（代表者会議）までは、提出後でも<strong>新規登録選手だけ</strong>を追加できます。
+        すでにエントリーした選手の背番号の変更や削除はできません。追加した内容は主催者に記録されます。
+      </p>
+      {candidates.length === 0 ? (
+        <p className="hint">
+          追加できる選手がいません。新しい選手は、先に<a href={href(team.gender, "roster")}>部員名簿</a>に登録してください。
+        </p>
+      ) : (
+        <ul className="plain-rows">
+          {candidates.map((p) => (
+            <li key={p.id} className="late-row">
+              <span className="late-name">
+                {p.name}
+                <span className="muted small block">{[p.position, p.grade ? `${p.grade}年` : ""].filter(Boolean).join("・")}</span>
+              </span>
+              <input
+                aria-label={`${p.name}の背番号`}
+                className="num-input"
+                type="number"
+                inputMode="numeric"
+                placeholder="背番号"
+                value={numbers[p.id] ?? ""}
+                onChange={(e) => setNumbers({ ...numbers, [p.id]: e.target.value })}
+              />
+              <ActionButton
+                className="btn"
+                onClick={async () => {
+                  const n = Number(numbers[p.id]);
+                  if (!numbers[p.id] || !Number.isInteger(n) || n < s.limits.numberMin || n > s.limits.numberMax)
+                    throw new Error(`背番号を${s.limits.numberMin}〜${s.limits.numberMax}で入力してください。`);
+                  await store.addLateEntry(team.id, p.id, n);
+                }}
+                busyLabel="追加中…"
+              >
+                追加する
+              </ActionButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

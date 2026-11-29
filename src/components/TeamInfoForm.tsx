@@ -58,7 +58,7 @@ export function TeamInfoForm({ team }: { team: Team }) {
 
       {f.escort && (
       <section className="card">
-        <h3>引率責任者（様式Ⅲ）</h3>
+        <h3>{store.tournament().kind === "national" ? "引率責任者（様式Ⅲ）" : "引率責任者"}</h3>
         <Field label="氏名" required issues={issues} field="escort">
           <input value={t.escort.name} onChange={(e) => setEscort({ name: e.target.value })} />
         </Field>

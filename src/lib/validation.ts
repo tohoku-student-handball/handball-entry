@@ -270,6 +270,13 @@ export function isEditable(team: Team, s: TournamentSettings, now: Date = new Da
   return !!team.unlockedUntil && now.getTime() <= new Date(team.unlockedUntil).getTime();
 }
 
+/** 提出後でも、新規登録選手を追加できる期間か（データベースの late_add_open と同じ判定） */
+export function lateAddOpen(team: Team, s: TournamentSettings, now: Date = new Date()): boolean {
+  if (!["submitted", "region_approved", "office_confirmed"].includes(team.status)) return false;
+  if (!s.lateAddUntil) return false;
+  return now.getTime() <= new Date(s.lateAddUntil).getTime();
+}
+
 /** 変更できない理由（画面に表示する） */
 export function lockReason(team: Team, s: TournamentSettings, now: Date = new Date()): string | null {
   if (isEditable(team, s, now)) return null;

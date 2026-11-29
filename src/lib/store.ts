@@ -93,6 +93,7 @@ export interface TournamentPatch {
   limits: TournamentSettings["limits"];
   fees: TournamentSettings["fees"];
   agreementText: string;
+  lateAddUntil: string;
   features: Features;
 }
 
@@ -145,6 +146,8 @@ export interface DataStore {
   saveTeam(team: Team): Promise<void>;
   /** そのチームのエントリーをまとめて保存（渡したものだけが残る） */
   saveEntries(teamId: string, entries: Entry[]): Promise<void>;
+  /** 提出後に新規登録選手を1人追加する（期限内のみ） */
+  addLateEntry(teamId: string, personId: string, number: number): Promise<void>;
   saveUniforms(teamId: string, uniforms: Uniform[]): Promise<void>;
   getPhoto(path: string): Promise<Blob | undefined>;
   setAsset(teamId: string, kind: AssetKind, blob: Blob, width: number, height: number): Promise<void>;

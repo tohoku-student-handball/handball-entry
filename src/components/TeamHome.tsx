@@ -1,7 +1,7 @@
 "use client";
 import { useStore } from "@/lib/store";
 import { GENDER_LABEL, PAPER_STATUS_LABEL, type Team } from "@/lib/types";
-import { feeSummary, limitLabel, lockReason, sponsorFee, sponsorRule, validateAssets, validateSubmission, validateUniforms } from "@/lib/validation";
+import { feeSummary, lateAddOpen, limitLabel, lockReason, sponsorFee, sponsorRule, validateAssets, validateSubmission, validateUniforms } from "@/lib/validation";
 import { Comments } from "./Comments";
 import { IssueList } from "./Field";
 import { href } from "./router";
@@ -84,6 +84,14 @@ export function TeamHome({ team }: { team: Team }) {
         </section>
       )}
       <LockBanner reason={submitted ? null : lockReason(team, s)} />
+      {lateAddOpen(team, s) && (
+        <section className="card notice">
+          <strong>{formatDateTime(s.lateAddUntil)}</strong>（代表者会議）までは、提出後でも新規登録選手を追加できます。
+          <div>
+            <a className="btn" href={href(g, "entry")}>新規登録選手を追加する</a>
+          </div>
+        </section>
+      )}
 
       <section className="card">
         <h3>やることリスト</h3>

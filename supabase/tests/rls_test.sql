@@ -185,6 +185,32 @@ select test.expect_count('役員の指導者資格を記録できる', $q$select
 select submit_team('22222222-0000-0000-0000-000000000001');
 select test.expect_count('選手32人でも提出できる（人数制限なし）', $q$select 1 from teams where id = '22222222-0000-0000-0000-000000000001' and status = 'submitted'$q$, 1);
 
+\echo '--- 春季リーグ：提出後の新規登録選手の追加（代表者会議まで）'
+insert into roster_people (id, university_id, gender, academic_year, kind, name) values
+  ('c0000000-0000-0000-0000-000000000009', 'aaaaaaaa-0000-0000-0000-000000000001', 'men', 2027, 'player', '新入生'),
+  ('c0000000-0000-0000-0000-000000000010', 'aaaaaaaa-0000-0000-0000-000000000001', 'men', 2027, 'staff', '新任コーチ');
+reset role;
+update tournaments set settings = settings || jsonb_build_object('lateAddUntil', (now() - interval '1 hour')::text) where kind = 'league';
+set role authenticated;
+select test.login('team-a@example.com');
+select test.expect_fail('期限後に新規選手を追加する',
+  $q$insert into entries (team_id, person_id, is_entry, number) values ('22222222-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000009', true, 90)$q$);
+reset role;
+update tournaments set settings = settings || jsonb_build_object('lateAddUntil', (now() + interval '1 day')::text) where kind = 'league';
+set role authenticated;
+select test.login('team-a@example.com');
+select test.expect_fail('提出後に役員を追加する',
+  $q$insert into entries (team_id, person_id, is_entry) values ('22222222-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000010', true)$q$);
+select test.expect_fail('提出後に使用中の背番号（10）で追加する',
+  $q$insert into entries (team_id, person_id, is_entry, number) values ('22222222-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000009', true, 10)$q$);
+insert into entries (team_id, person_id, is_entry, number) values ('22222222-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000009', true, 90);
+select test.expect_count('期限内なら新規選手を追加できる', $q$select 1 from entries where number = 90$q$, 1);
+select test.expect_count('追加は履歴に残る', $q$select 1 from review_comments where body like '新規登録選手を追加：新入生%'$q$, 1);
+update entries set number = 91 where person_id = 'c0000000-0000-0000-0000-000000000002' and team_id = '22222222-0000-0000-0000-000000000001';
+select test.expect_count('提出後に既存の選手の背番号は変えられない', $q$select 1 from entries where number = 91$q$, 0);
+delete from entries where person_id = 'c0000000-0000-0000-0000-000000000003' and team_id = '22222222-0000-0000-0000-000000000001';
+select test.expect_count('提出後に既存の選手を外せない', $q$select 1 from entries where person_id = 'c0000000-0000-0000-0000-000000000003' and team_id = '22222222-0000-0000-0000-000000000001'$q$, 1);
+
 \echo '--- 全日本の東北地区学連からは、リーグは見えない'
 select test.login('region-tohoku@example.com');
 select test.expect_count('リーグのチームは見えない', $q$select 1 from teams where id = '22222222-0000-0000-0000-000000000001'$q$, 0);
