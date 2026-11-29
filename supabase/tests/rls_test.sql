@@ -470,6 +470,23 @@ select test.expect_count('公開ページに個人成績が出る', $q$select js
 select test.expect_fail('ログインなしで記録の表を読む', $q$select 1 from public.match_events$q$);
 reset role;
 
+\echo '--- チームの申込を始める（作った行を読み戻す）'
+reset role;
+insert into universities (id, name) values ('99999999-0000-0000-0000-000000000009', '仙台テスト大学');
+insert into tournament_universities (tournament_id, university_id, region_id, men, women, men_division_id)
+select t.id, '99999999-0000-0000-0000-000000000009', r.id, true, false, d.id from tournaments t join regions r on r.tournament_id = t.id join divisions d on d.tournament_id = t.id and d.name = '男子2部' where t.kind = 'league';
+insert into memberships (tournament_id, email, role, university_id) select lg, 'sendai@example.com', 'team', '99999999-0000-0000-0000-000000000009' from ids;
+set role authenticated;
+select test.login('sendai@example.com');
+do $d$ declare x uuid; begin
+  insert into teams (tournament_id, university_id, gender, region_id, display_name)
+  select t.id, '99999999-0000-0000-0000-000000000009', 'men', r.id, '仙台テスト大学' from tournaments t join regions r on r.tournament_id = t.id where t.kind = 'league'
+  returning id into x;
+  raise notice 'OK: チーム担当者が申込を始め、作ったチームを読み戻せる';
+end $d$;
+select test.expect_count('ほかの大学のチームは見えない', $q$select 1 from teams where university_id <> '99999999-0000-0000-0000-000000000009'$q$, 0);
+reset role;
+
 \echo '--- ログインしていない人'
 reset role;
 set role anon;

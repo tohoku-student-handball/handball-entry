@@ -53,6 +53,7 @@ drop function if exists public.is_tournament_member(uuid) cascade;
 drop function if exists public.is_team_user(uuid) cascade;
 drop function if exists public.is_region_user(uuid) cascade;
 drop function if exists public.can_view_team(uuid) cascade;
+drop function if exists public.can_view_team_row(uuid, uuid, uuid) cascade;
 drop function if exists public.team_is_editable(uuid) cascade;
 drop function if exists public.can_edit_team(uuid) cascade;
 drop function if exists public.can_view_university(uuid) cascade;
@@ -371,6 +372,17 @@ language sql stable security definer set search_path = public as $$
     select 1 from teams tm join memberships m
       on m.tournament_id = tm.tournament_id and m.region_id = tm.region_id
     where tm.id = team and m.email = current_email() and m.role = 'region'
+  )
+$$;
+
+-- チームの行そのもの（大会・大学・地区）で見てよいかを判定する。
+-- 作ったばかりの行を読み戻すときにも使えるよう、teams 表は見に行かない（更新 004）
+create function public.can_view_team_row(p_tournament uuid, p_university uuid, p_region uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select is_office(p_tournament) or exists (
+    select 1 from memberships m
+    where m.email = current_email() and m.tournament_id = p_tournament
+      and ((m.role = 'team' and m.university_id = p_university) or (m.role = 'region' and m.region_id = p_region))
   )
 $$;
 
@@ -719,7 +731,7 @@ create policy roster_delete on public.roster_people for delete to authenticated 
   can_edit_roster(university_id, academic_year) and not exists (select 1 from entries e where e.person_id = roster_people.id)
 );
 
-create policy teams_select on public.teams for select to authenticated using (can_view_team(id));
+create policy teams_select on public.teams for select to authenticated using (can_view_team_row(tournament_id, university_id, region_id));
 create policy teams_insert on public.teams for insert to authenticated with check (
   is_office(tournament_id)
   or exists (select 1 from memberships m join tournaments t on t.id = m.tournament_id
