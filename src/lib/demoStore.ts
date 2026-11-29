@@ -4,8 +4,9 @@
 // サンプルとして「令和9年度 全日本学生選手権」と「令和9年度 春季東北学生リーグ」の2大会を用意しています。
 
 import { DEFAULT_SETTINGS } from "./settings";
-import { BaseStore, emptySnapshot, type DataStore, type NewMembership, type PaymentReport, type Snapshot, type TournamentPatch } from "./store";
+import { BaseStore, emptySnapshot, participationError, type DataStore, type NewMembership, type PaymentReport, type Snapshot, type TournamentPatch, type UniversityEntry } from "./store";
 import type {
+  Participation,
   AssetKind,
   BankAccount,
   Payment,
@@ -28,7 +29,7 @@ import type {
 } from "./types";
 import { EMPTY_BANK, emptyPerson } from "./types";
 
-const LS_KEY = "handball-entry-demo-v5";
+const LS_KEY = "handball-entry-demo-v6";
 const DB_NAME = "handball-entry-demo-photos";
 const DEMO_EMAIL = "demo@example.com";
 
@@ -222,13 +223,13 @@ function seed(): DemoDb {
       { id: "u-musa", name: "武蔵野テスト大学", kana: "ムサシノテストダイガク" },
     ],
     tus: [
-      { tournamentId: NAT, universityId: "u-sample", regionId: "tohoku", menDivisionId: null, womenDivisionId: null },
-      { tournamentId: NAT, universityId: "u-mori", regionId: "tohoku", menDivisionId: null, womenDivisionId: null },
-      { tournamentId: NAT, universityId: "u-kita", regionId: "tohoku", menDivisionId: null, womenDivisionId: null },
-      { tournamentId: NAT, universityId: "u-musa", regionId: "kanto", menDivisionId: null, womenDivisionId: null },
-      { tournamentId: LG, universityId: "u-sample", regionId: "lg-tohoku", menDivisionId: "lg-m1", womenDivisionId: "lg-w" },
-      { tournamentId: LG, universityId: "u-mori", regionId: "lg-tohoku", menDivisionId: "lg-m1", womenDivisionId: null },
-      { tournamentId: LG, universityId: "u-kita", regionId: "lg-tohoku", menDivisionId: "lg-m2", womenDivisionId: "lg-wb" },
+      { tournamentId: NAT, universityId: "u-sample", regionId: "tohoku", men: true, women: true, menDivisionId: null, womenDivisionId: null },
+      { tournamentId: NAT, universityId: "u-mori", regionId: "tohoku", men: true, women: false, menDivisionId: null, womenDivisionId: null },
+      { tournamentId: NAT, universityId: "u-kita", regionId: "tohoku", men: false, women: true, menDivisionId: null, womenDivisionId: null },
+      { tournamentId: NAT, universityId: "u-musa", regionId: "kanto", men: true, women: false, menDivisionId: null, womenDivisionId: null },
+      { tournamentId: LG, universityId: "u-sample", regionId: "lg-tohoku", men: true, women: true, menDivisionId: "lg-m1", womenDivisionId: "lg-w" },
+      { tournamentId: LG, universityId: "u-mori", regionId: "lg-tohoku", men: true, women: false, menDivisionId: "lg-m1", womenDivisionId: null },
+      { tournamentId: LG, universityId: "u-kita", regionId: "lg-tohoku", men: true, women: true, menDivisionId: "lg-m2", womenDivisionId: "lg-wb" },
     ],
     memberships: [],
     roster: [],
@@ -585,7 +586,9 @@ export class DemoStore extends BaseStore implements DataStore {
       );
     });
   }
-  async addUniversity(name: string, kana: string, regionId: string, menDivisionId: string | null, womenDivisionId: string | null) {
+  async addUniversity(name: string, kana: string, regionId: string, p: UniversityEntry) {
+    const men = p.participation !== "women";
+    const women = p.participation !== "men";
     const trimmed = name.trim();
     if (!trimmed) throw new Error("大学名を入力してください。");
     const tid = this.db.currentTournamentId;
@@ -597,7 +600,7 @@ export class DemoStore extends BaseStore implements DataStore {
         u = { id: newId(), name: trimmed, kana: kana.trim() };
         d.universities.push(u);
       }
-      d.tus.push({ tournamentId: tid, universityId: u.id, regionId, menDivisionId, womenDivisionId });
+      d.tus.push({ tournamentId: tid, universityId: u.id, regionId, men, women, menDivisionId: men ? p.menDivisionId : null, womenDivisionId: women ? p.womenDivisionId : null });
     });
   }
   async setUniversityDivision(universityId: string, gender: Gender, divisionId: string | null) {
@@ -607,6 +610,19 @@ export class DemoStore extends BaseStore implements DataStore {
         x.tournamentId === tid && x.universityId === universityId ? { ...x, [gender === "men" ? "menDivisionId" : "womenDivisionId"]: divisionId } : x,
       );
       d.teams = d.teams.map((t) => (t.tournamentId === tid && t.universityId === universityId && t.gender === gender ? { ...t, divisionId } : t));
+    });
+  }
+  async setUniversityParticipation(universityId: string, p: Participation) {
+    const err = participationError(this.teams(), universityId, p);
+    if (err) throw new Error(err);
+    const men = p !== "women";
+    const women = p !== "men";
+    this.commit((d) => {
+      d.tus = d.tus.map((x) =>
+        x.tournamentId === d.currentTournamentId && x.universityId === universityId
+          ? { ...x, men, women, menDivisionId: men ? x.menDivisionId : null, womenDivisionId: women ? x.womenDivisionId : null }
+          : x,
+      );
     });
   }
   async addMembership(m: NewMembership) {

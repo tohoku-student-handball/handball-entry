@@ -41,8 +41,8 @@ insert into tournament_universities (tournament_id, university_id, region_id)
 select t.id, 'aaaaaaaa-0000-0000-0000-000000000001', r.id from tournaments t join regions r on r.tournament_id = t.id and r.code = 'tohoku' where t.kind = 'national';
 insert into tournament_universities (tournament_id, university_id, region_id)
 select t.id, 'bbbbbbbb-0000-0000-0000-000000000002', r.id from tournaments t join regions r on r.tournament_id = t.id and r.code = 'kanto' where t.kind = 'national';
-insert into tournament_universities (tournament_id, university_id, region_id, men_division_id)
-select t.id, 'aaaaaaaa-0000-0000-0000-000000000001', r.id, d.id
+insert into tournament_universities (tournament_id, university_id, region_id, men, women, men_division_id)
+select t.id, 'aaaaaaaa-0000-0000-0000-000000000001', r.id, true, false, d.id
 from tournaments t join regions r on r.tournament_id = t.id join divisions d on d.tournament_id = t.id and d.name = '男子2部' where t.kind = 'league';
 
 insert into memberships (tournament_id, email, role, university_id)
@@ -218,6 +218,8 @@ insert into entries (team_id, person_id, is_entry, number) values
   ('22222222-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000003', true, 11);
 select test.expect_count('同じ人に大会ごとの背番号（全日本7番・リーグ10番）',
   $q$select 1 from entries where person_id = 'c0000000-0000-0000-0000-000000000002' and number in (7, 10)$q$, 2);
+select test.expect_fail('男子のみで登録した大学が女子チームを作る',
+  $q$insert into teams (tournament_id, university_id, gender, region_id) select lg, 'aaaaaaaa-0000-0000-0000-000000000001', 'women', (select id from regions where tournament_id = lg) from ids$q$);
 select test.expect_fail('チームが部を自分で変える', $q$update teams set division_id = null where id = '22222222-0000-0000-0000-000000000001'$q$);
 -- リーグは選手の人数制限なし（上限0）：30人エントリーしても提出できる
 insert into roster_people (university_id, gender, academic_year, kind, name)

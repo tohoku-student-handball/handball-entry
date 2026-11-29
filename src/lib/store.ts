@@ -10,6 +10,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DEFAULT_SETTINGS } from "./settings";
 import type {
+  Participation,
   AssetKind,
   BankAccount,
   Payment,
@@ -57,6 +58,23 @@ export interface Snapshot {
   assets: TeamAsset[];
   comments: ReviewComment[];
   payments: Payment[];
+}
+
+/** 参加大学の登録内容（参加区分と、リーグの部） */
+export interface UniversityEntry {
+  participation: Participation;
+  menDivisionId: string | null;
+  womenDivisionId: string | null;
+}
+
+/** 参加区分を外してよいか（その区分のチームがすでにあれば外せない） */
+export function participationError(teams: Team[], universityId: string, p: Participation): string | null {
+  const keep = { men: p !== "women", women: p !== "men" };
+  for (const g of ["men", "women"] as const) {
+    if (!keep[g] && teams.some((t) => t.universityId === universityId && t.gender === g))
+      return `${g === "men" ? "男子" : "女子"}チームがすでに申込を始めているため、${g === "men" ? "男子" : "女子"}を外せません。`;
+  }
+  return null;
 }
 
 /** チームが報告する振込の内容 */
@@ -184,8 +202,10 @@ export interface DataStore {
 
   // ---- 事務局（主催者） ----
   saveTournament(patch: TournamentPatch): Promise<void>;
-  addUniversity(name: string, kana: string, regionId: string, menDivisionId: string | null, womenDivisionId: string | null): Promise<void>;
+  addUniversity(name: string, kana: string, regionId: string, p: UniversityEntry): Promise<void>;
   setUniversityDivision(universityId: string, gender: Gender, divisionId: string | null): Promise<void>;
+  /** 参加区分を変える。申込を始めたチームがある区分は外せない */
+  setUniversityParticipation(universityId: string, participation: Participation): Promise<void>;
   addMembership(m: NewMembership): Promise<void>;
   removeMembership(id: string): Promise<void>;
   sendLoginLink(email: string): Promise<void>;

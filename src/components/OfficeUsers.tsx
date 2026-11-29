@@ -1,7 +1,17 @@
 "use client";
 import { useState } from "react";
-import { useStore } from "@/lib/store";
-import { GENDER_LABEL, ROLE_LABEL, type Gender, type Membership, type Role } from "@/lib/types";
+import { toMessage, useStore } from "@/lib/store";
+import {
+  GENDER_LABEL,
+  PARTICIPATION_LABEL,
+  participationOf,
+  ROLE_LABEL,
+  type Gender,
+  type Membership,
+  type Participation,
+  type Role,
+  type TournamentUniversity,
+} from "@/lib/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { Field } from "./Field";
 import { ActionButton, formatDateTime } from "./ui";
@@ -12,13 +22,15 @@ export function OfficeUsers() {
   const regions = store.regions();
   const [uniName, setUniName] = useState("");
   const [uniKana, setUniKana] = useState("");
-  const [uniRegion, setUniRegion] = useState(regions[0]?.id ?? "");
+  // 地区が1つ（リーグ）のときは自動、複数（全日本）のときは選んでもらう
+  const [uniRegion, setUniRegion] = useState(regions.length === 1 ? regions[0].id : "");
   const tour = store.tournament();
   const isLeague = tour.kind === "league";
   const menDivs = store.divisions("men");
   const womenDivs = store.divisions("women");
   const [uniMen, setUniMen] = useState("");
   const [uniWomen, setUniWomen] = useState("");
+  const [uniPart, setUniPart] = useState<Participation>("both");
   const roleOptions: Role[] = tour.reviewFlow === "two_step" ? ["team", "region", "office"] : ["team", "office"];
 
   const [email, setEmail] = useState("");
@@ -37,18 +49,20 @@ export function OfficeUsers() {
       <section className="card stack">
         <h3>参加大学の登録</h3>
         <p className="hint">
-          この大会に参加する大学と、その所属{isLeague ? "の部" : "地区"}を登録します。チームの担当者は、ここで登録した大学のチームだけを作れます。
+          この大会に参加する大学と、参加区分（男子のみ・女子のみ・男女両方）{isLeague ? "・部" : "・所属地区"}を登録します。
+          チームの担当者は、ここで登録した区分のチームだけを作れます。
         </p>
         <div className="grid3 wide-first">
           <Field label="大学名">
             <input id="uni-name" value={uniName} onChange={(e) => setUniName(e.target.value)} placeholder="例：東北学院大学" />
           </Field>
-          <Field label="ふりがな（カタカナ）">
+          <Field label="ふりがな（カタカナ）" hint="振込名義の確認に使います">
             <input id="uni-kana" value={uniKana} onChange={(e) => setUniKana(e.target.value)} placeholder="例：トウホクガクインダイガク" />
           </Field>
           {regions.length > 1 ? (
             <Field label="所属地区">
               <select id="uni-region" value={uniRegion} onChange={(e) => setUniRegion(e.target.value)}>
+                <option value="">選択してください</option>
                 {regions.map((r) => (
                   <option key={r.id} value={r.id}>{r.name}</option>
                 ))}
@@ -58,16 +72,31 @@ export function OfficeUsers() {
             <span />
           )}
         </div>
+        <Field label="参加区分">
+          <div className="segmented three" role="radiogroup" aria-label="参加区分">
+            {(["men", "women", "both"] as Participation[]).map((p) => (
+              <button key={p} type="button" className={uniPart === p ? "on" : ""} onClick={() => setUniPart(p)}>
+                {PARTICIPATION_LABEL[p]}
+              </button>
+            ))}
+          </div>
+        </Field>
         {isLeague && (
           <div className="grid2">
-            <DivisionSelect id="uni-men-div" label="男子の部" value={uniMen} options={menDivs} onChange={setUniMen} />
-            <DivisionSelect id="uni-women-div" label="女子の部" value={uniWomen} options={womenDivs} onChange={setUniWomen} />
+            {uniPart !== "women" && <DivisionSelect id="uni-men-div" label="男子の部" value={uniMen} options={menDivs} onChange={setUniMen} />}
+            {uniPart !== "men" && <DivisionSelect id="uni-women-div" label="女子の部" value={uniWomen} options={womenDivs} onChange={setUniWomen} />}
           </div>
         )}
         <div>
           <ActionButton
             onClick={async () => {
-              await store.addUniversity(uniName, uniKana, uniRegion || regions[0]?.id, uniMen || null, uniWomen || null);
+              if (!uniRegion && regions.length > 1) throw new Error("所属地区を選んでください。");
+              if (isLeague && ((uniPart !== "women" && !uniMen) || (uniPart !== "men" && !uniWomen))) throw new Error("参加する区分の部を選んでください。");
+              await store.addUniversity(uniName, uniKana, uniRegion || regions[0]?.id, {
+                participation: uniPart,
+                menDivisionId: uniMen || null,
+                womenDivisionId: uniWomen || null,
+              });
               setUniName("");
               setUniKana("");
             }}
@@ -75,52 +104,31 @@ export function OfficeUsers() {
             大学を登録する
           </ActionButton>
         </div>
-        <details open={isLeague}>
-          <summary>登録済みの大学（{tus.length}校）</summary>
-          {isLeague ? (
-            <div className="table-wrap">
-              <table className="grid-table">
-                <thead>
-                  <tr><th>大学</th><th>男子の部</th><th>女子の部</th></tr>
-                </thead>
-                <tbody>
-                  {tus
-                    .map((tu) => ({ tu, name: store.university(tu.universityId)?.name ?? "" }))
-                    .sort((a, b) => a.name.localeCompare(b.name, "ja"))
-                    .map(({ tu, name }) => (
-                      <tr key={tu.universityId}>
-                        <td>{name}</td>
-                        {(["men", "women"] as Gender[]).map((g) => (
-                          <td key={g}>
-                            <select
-                              aria-label={`${name}の${GENDER_LABEL[g]}の部`}
-                              value={(g === "men" ? tu.menDivisionId : tu.womenDivisionId) ?? ""}
-                              onChange={(e) => store.setUniversityDivision(tu.universityId, g, e.target.value || null)}
-                            >
-                              <option value="">参加しない</option>
-                              {store.divisions(g).map((d) => (
-                                <option key={d.id} value={d.id}>{d.name}</option>
-                              ))}
-                            </select>
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <ul className="plain-list small">
-              {tus
-                .map((tu) => ({ tu, name: store.university(tu.universityId)?.name ?? "" }))
-                .sort((a, b) => a.name.localeCompare(b.name, "ja"))
-                .map(({ tu, name }) => (
-                  <li key={tu.universityId}>
-                    {name}（{store.region(tu.regionId)?.name}）
-                  </li>
-                ))}
-            </ul>
-          )}
+        <details open>
+          <summary>
+            登録済みの大学（{tus.length}校：男子 {tus.filter((t) => t.men).length}・女子 {tus.filter((t) => t.women).length}）
+          </summary>
+          <div className="table-wrap">
+            <table className="grid-table">
+              <thead>
+                <tr>
+                  <th>大学</th>
+                  {!isLeague && <th>地区</th>}
+                  <th>参加区分</th>
+                  {isLeague && <th>男子の部</th>}
+                  {isLeague && <th>女子の部</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {tus
+                  .map((tu) => ({ tu, name: store.university(tu.universityId)?.name ?? "" }))
+                  .sort((a, b) => a.name.localeCompare(b.name, "ja"))
+                  .map(({ tu, name }) => (
+                    <UniversityRow key={tu.universityId} tu={tu} name={name} isLeague={isLeague} />
+                  ))}
+              </tbody>
+            </table>
+          </div>
         </details>
       </section>
 
@@ -222,11 +230,56 @@ function DivisionSelect({ id, label, value, options, onChange }: { id: string; l
   return (
     <Field label={label}>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">参加しない</option>
+        <option value="">選択してください</option>
         {options.map((d) => (
           <option key={d.id} value={d.id}>{d.name}</option>
         ))}
       </select>
     </Field>
+  );
+}
+
+/** 登録済みの大学1校分：参加区分と（リーグは）部を変えられる */
+function UniversityRow({ tu, name, isLeague }: { tu: TournamentUniversity; name: string; isLeague: boolean }) {
+  const store = useStore();
+  const [error, setError] = useState<string | null>(null);
+  const run = (p: Promise<unknown>) => {
+    setError(null);
+    p.catch((e) => setError(toMessage(e)));
+  };
+  return (
+    <tr>
+      <td>
+        {name}
+        {error && <span className="msg-error block">{error}</span>}
+      </td>
+      {!isLeague && <td>{store.region(tu.regionId)?.name}</td>}
+      <td>
+        <select aria-label={`${name}の参加区分`} value={participationOf(tu)} onChange={(e) => run(store.setUniversityParticipation(tu.universityId, e.target.value as Participation))}>
+          {(["men", "women", "both"] as Participation[]).map((p) => (
+            <option key={p} value={p}>{PARTICIPATION_LABEL[p]}</option>
+          ))}
+        </select>
+      </td>
+      {isLeague &&
+        (["men", "women"] as Gender[]).map((g) => (
+          <td key={g}>
+            {(g === "men" ? tu.men : tu.women) ? (
+              <select
+                aria-label={`${name}の${GENDER_LABEL[g]}の部`}
+                value={(g === "men" ? tu.menDivisionId : tu.womenDivisionId) ?? ""}
+                onChange={(e) => run(store.setUniversityDivision(tu.universityId, g, e.target.value || null))}
+              >
+                <option value="">未設定</option>
+                {store.divisions(g).map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            ) : (
+              <span className="muted">—</span>
+            )}
+          </td>
+        ))}
+    </tr>
   );
 }

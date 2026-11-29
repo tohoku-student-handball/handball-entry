@@ -138,9 +138,13 @@ create table public.tournament_universities (
   tournament_id uuid not null references public.tournaments on delete cascade,
   university_id uuid not null references public.universities on delete restrict,
   region_id uuid not null references public.regions on delete restrict,
+  -- 参加する区分（男子・女子・男女両方）
+  men boolean not null default true,
+  women boolean not null default true,
   men_division_id uuid references public.divisions on delete set null,
   women_division_id uuid references public.divisions on delete set null,
-  primary key (tournament_id, university_id)
+  primary key (tournament_id, university_id),
+  check (men or women)
 );
 
 -- 所属（ログインしたメールアドレスごとの役割）
@@ -477,6 +481,9 @@ begin
    where tournament_id = new.tournament_id and university_id = new.university_id;
   if tu.university_id is null then
     raise exception 'この大学はこの大会の参加大学として登録されていません。主催者にお問い合わせください。';
+  end if;
+  if (new.gender = 'men' and not tu.men) or (new.gender = 'women' and not tu.women) then
+    raise exception 'この大学は、この大会に%チームとして登録されていません。主催者にお問い合わせください。', case when new.gender = 'men' then '男子' else '女子' end;
   end if;
   new.region_id := tu.region_id;
   new.division_id := case when new.gender = 'men' then tu.men_division_id else tu.women_division_id end;

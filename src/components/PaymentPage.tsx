@@ -15,7 +15,9 @@ export function PaymentPage({ team }: { team: Team }) {
   const fees = teamFee(store, team);
   const pay = store.payment(team.id);
   const uni = store.university(team.universityId);
-  const bothGenders = store.teams().filter((t) => t.universityId === team.universityId).length > 1;
+  // 男女とも参加する大学かどうかは、参加大学の登録（参加区分）で決める
+  const tu = store.tournamentUniversities().find((x) => x.universityId === team.universityId);
+  const bothGenders = tu ? tu.men && tu.women : store.teams().filter((t) => t.universityId === team.universityId).length > 1;
   const suggested = transferName(uni?.kana ?? "", team.gender, bothGenders);
   const bank = bankFor(store, team);
   const oneStep = store.tournament().reviewFlow === "one_step";

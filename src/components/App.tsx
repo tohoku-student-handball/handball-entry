@@ -87,7 +87,8 @@ function Shell() {
       const r = roles[0];
       if (r === "team") {
         const uni = store.myMemberships().find((m) => m.role === "team")?.universityId;
-        go(store.teams().find((t) => t.universityId === uni)?.gender ?? "men");
+        const tu = store.tournamentUniversities().find((x) => x.universityId === uni);
+        go(store.teams().find((t) => t.universityId === uni)?.gender ?? (tu && !tu.men ? "women" : "men"));
       } else if (r === "region") go("region");
       else if (r === "office") go("office");
     }
@@ -202,7 +203,7 @@ function Shell() {
       {store instanceof DemoStore && (
         <div className="demo-wrap no-print">
           <div className="demo-banner">
-            試作品（M3：参加費・入金まで）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
+            試作品（M3：参加費・入金まで＋参加区分）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
             上の大会名で「全日本」と「春季リーグ」を、「チーム担当者／地区学連／事務局」で役割を切り替えられます。
             <ConfirmButton
               className="btn link"
@@ -288,6 +289,23 @@ function StartTeam({ universityId, gender }: { universityId: string; gender: Gen
   const tu = store.tournamentUniversities().find((x) => x.universityId === universityId);
   const division = store.division(gender === "men" ? tu?.menDivisionId ?? null : tu?.womenDivisionId ?? null);
   const roster = store.roster(universityId, gender).filter((p) => p.active);
+  const participating = tu ? (gender === "men" ? tu.men : tu.women) : false;
+  if (!participating) {
+    const other = gender === "men" ? "women" : "men";
+    return (
+      <section className="card center-text stack">
+        <p>
+          {store.university(universityId)?.name}は、{store.tournament().shortName}に<strong>{GENDER_LABEL[gender]}チームとしては登録されていません</strong>。
+        </p>
+        {tu && (gender === "men" ? tu.women : tu.men) && (
+          <div>
+            <a className="btn primary" href={href(other)}>{GENDER_LABEL[other]}チームの画面へ</a>
+          </div>
+        )}
+        <p className="hint">登録の区分が違う場合は、主催者にお問い合わせください。</p>
+      </section>
+    );
+  }
   return (
     <section className="card center-text stack">
       <p>

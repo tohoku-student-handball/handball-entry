@@ -206,8 +206,17 @@ export interface Membership {
 export interface TournamentUniversity {
   universityId: string;
   regionId: string;
+  /** 参加する区分（男子・女子・男女両方） */
+  men: boolean;
+  women: boolean;
   menDivisionId: string | null;
   womenDivisionId: string | null;
+}
+
+export type Participation = "men" | "women" | "both";
+export const PARTICIPATION_LABEL: Record<Participation, string> = { men: "男子のみ", women: "女子のみ", both: "男女両方" };
+export function participationOf(tu: { men: boolean; women: boolean }): Participation {
+  return tu.men && tu.women ? "both" : tu.men ? "men" : "women";
 }
 
 export type UniformUse = "CP" | "GK";

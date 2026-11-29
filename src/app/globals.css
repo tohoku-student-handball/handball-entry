@@ -414,3 +414,4 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; max-width: 100%
 .bank-form { border-top: 1px solid var(--line); padding-top: 10px; }
 .division-fee { align-items: center; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
 .num-input.wide-num { width: 7em !important; }
+.segmented.three { grid-template-columns: 1fr 1fr 1fr; }

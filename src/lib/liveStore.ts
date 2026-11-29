@@ -5,9 +5,10 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_SETTINGS } from "./settings";
-import { BaseStore, emptySnapshot, type DataStore, type NewMembership, type PaymentReport, type TournamentPatch } from "./store";
+import { BaseStore, emptySnapshot, participationError, type DataStore, type NewMembership, type PaymentReport, type TournamentPatch, type UniversityEntry } from "./store";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabaseConfig";
 import type {
+  Participation,
   AssetKind,
   BankAccount,
   Payment,
@@ -322,6 +323,7 @@ export class LiveStore extends BaseStore implements DataStore {
       this.all("universities", (r) => ({ id: str(r.id), name: str(r.name), kana: str(r.kana) })),
       this.all("tournament_universities", (r): TournamentUniversity => ({
         universityId: str(r.university_id), regionId: str(r.region_id),
+        men: r.men !== false, women: r.women !== false,
         menDivisionId: (r.men_division_id as string) ?? null, womenDivisionId: (r.women_division_id as string) ?? null,
       }), ["tournament_id", tid]),
       this.all("teams", teamFromRow, ["tournament_id", tid]),
@@ -537,7 +539,9 @@ export class LiveStore extends BaseStore implements DataStore {
     fail(error);
     await this.refresh();
   }
-  async addUniversity(name: string, kana: string, regionId: string, menDivisionId: string | null, womenDivisionId: string | null) {
+  async addUniversity(name: string, kana: string, regionId: string, p: UniversityEntry) {
+    const men = p.participation !== "women";
+    const women = p.participation !== "men";
     const trimmed = name.trim();
     if (!trimmed) throw new Error("大学名を入力してください。");
     let id = this.snap.universities.find((u) => u.name === trimmed)?.id;
@@ -548,7 +552,8 @@ export class LiveStore extends BaseStore implements DataStore {
       id = (data as Row).id as string;
     }
     const { error } = await this.client.from("tournament_universities").insert({
-      tournament_id: this.snap.tournamentId, university_id: id, region_id: regionId, men_division_id: menDivisionId, women_division_id: womenDivisionId,
+      tournament_id: this.snap.tournamentId, university_id: id, region_id: regionId, men, women,
+      men_division_id: men ? p.menDivisionId : null, women_division_id: women ? p.womenDivisionId : null,
     });
     if (error && /duplicate/i.test(error.message)) throw new Error("この大学はすでに登録されています。");
     fail(error);
@@ -557,6 +562,17 @@ export class LiveStore extends BaseStore implements DataStore {
   async setUniversityDivision(universityId: string, gender: Gender, divisionId: string | null) {
     const col = gender === "men" ? "men_division_id" : "women_division_id";
     fail((await this.client.from("tournament_universities").update({ [col]: divisionId }).eq("tournament_id", this.snap.tournamentId).eq("university_id", universityId)).error);
+    await this.refresh();
+  }
+  async setUniversityParticipation(universityId: string, p: Participation) {
+    const err = participationError(this.snap.teams, universityId, p);
+    if (err) throw new Error(err);
+    const men = p !== "women";
+    const women = p !== "men";
+    const patch: Row = { men, women };
+    if (!men) patch.men_division_id = null;
+    if (!women) patch.women_division_id = null;
+    fail((await this.client.from("tournament_universities").update(patch).eq("tournament_id", this.snap.tournamentId).eq("university_id", universityId)).error);
     await this.refresh();
   }
   async addMembership(m: NewMembership) {
