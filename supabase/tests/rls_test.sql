@@ -117,7 +117,7 @@ select test.expect_fail('東北テスト大学の名簿に写真を入れる',
 select test.expect_fail('ファイル名が不正な写真を入れる',
   $q$insert into storage.objects (bucket_id, name) values ('team-files', 'not-a-team/x.jpg')$q$);
 insert into roster_people (id, university_id, gender, academic_year, kind, name) values
-  ('d0000000-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002', 'men', 2027, 'player', '関東の選手');
+  ('d2000000-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002', 'men', 2027, 'player', '関東の選手');
 
 \echo '--- 関東の地区学連'
 select test.login('region-kanto@example.com');
@@ -144,7 +144,7 @@ select test.expect_count('差し戻しコメントが見える', $q$select 1 fro
 update entries set number = 9 where person_id = 'c0000000-0000-0000-0000-000000000003';
 select test.expect_count('差し戻し中は背番号を直せる', $q$select 1 from entries where number = 9$q$, 1);
 select test.expect_fail('他大学の人をエントリーする',
-  $q$insert into entries (team_id, person_id) values ('11111111-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001')$q$);
+  $q$insert into entries (team_id, person_id) values ('11111111-0000-0000-0000-000000000001', 'd2000000-0000-0000-0000-000000000001')$q$);
 select submit_team('11111111-0000-0000-0000-000000000001');
 
 \echo '--- 東北の地区学連：承認'
@@ -391,6 +391,83 @@ select test.expect_count('確定したスコアは返る', $q$select 1 from json
 select test.expect_count('個人情報（選手名）は含まない', $q$select 1 where public.public_league((select id from lg_id))::text like '%選手1%'$q$, 0);
 select test.expect_fail('ログインなしでメンバー提出を呼ぶ', $q$select public.submit_lineup('eeeeeeee-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001', array[]::uuid[], null)$q$);
 select test.expect_fail('ログインなしでチーム名一覧を呼ぶ', $q$select * from public.tournament_team_names((select id from lg_id))$q$);
+reset role;
+
+\echo '--- 公式記録（ML2）'
+reset role;
+insert into memberships (tournament_id, email, role) select lg, 'scorer@example.com', 'scorer' from ids;
+insert into memberships (tournament_id, email, role) select lg, 'scorer2@example.com', 'scorer' from ids;
+insert into roster_people (id, university_id, gender, academic_year, kind, name) values
+  ('d3000000-0000-0000-0000-000000000001', 'dddddddd-0000-0000-0000-000000000004', 'men', 2027, 'player', '相手選手1');
+insert into entries (id, team_id, person_id, is_entry, number) values
+  ('d1000000-0000-0000-0000-000000000001', '44444444-0000-0000-0000-000000000004', 'd3000000-0000-0000-0000-000000000001', true, 5);
+create temp table ev as select
+  (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 10) as a10,
+  (select id from entries where team_id = '22222222-0000-0000-0000-000000000001' and number = 11) as a11;
+grant select on ev to authenticated;
+set role authenticated;
+
+select test.login('league-office@example.com');
+select submit_lineup('eeeeeeee-0000-0000-0000-000000000002', '44444444-0000-0000-0000-000000000004',
+  array['d1000000-0000-0000-0000-000000000001']::uuid[], 'd1000000-0000-0000-0000-000000000001');
+update matches set scorer_emails = '{scorer@example.com}' where id = 'eeeeeeee-0000-0000-0000-000000000002';
+
+select test.login('scorer@example.com');
+select test.expect_count('記録員は両チームのメンバーを読める', $q$select jsonb_array_elements(scoresheet_roster('eeeeeeee-0000-0000-0000-000000000002'))$q$, 2);
+select test.expect_fail('記録員が試合の表を直接書き換える（0件でなく拒否）',
+  $q$do $d$ begin update matches set home_score = 99 where id = 'eeeeeeee-0000-0000-0000-000000000002'; if not found then raise exception '更新されなかった'; end if; end $d$$q$);
+insert into match_events (id, match_id, team_id, entry_id, number, kind, period, game_seconds, seq) values
+  ('f0000000-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', (select a10 from ev), '10', 'goal', 1, 65, 1),
+  ('f0000000-0000-0000-0000-000000000002', 'eeeeeeee-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', (select a10 from ev), '10', '7m_goal', 2, 1900, 2),
+  ('f0000000-0000-0000-0000-000000000003', 'eeeeeeee-0000-0000-0000-000000000002', '44444444-0000-0000-0000-000000000004', 'd1000000-0000-0000-0000-000000000001', '5', 'goal', 1, 300, 3),
+  ('f0000000-0000-0000-0000-000000000004', 'eeeeeeee-0000-0000-0000-000000000002', '44444444-0000-0000-0000-000000000004', 'd1000000-0000-0000-0000-000000000001', '5', 'suspension', 2, 2000, 4),
+  ('f0000000-0000-0000-0000-000000000005', 'eeeeeeee-0000-0000-0000-000000000002', '44444444-0000-0000-0000-000000000004', null, '', 'timeout', 2, 2100, 5);
+select test.expect_count('記録員は記録を入力できる', $q$select 1 from match_events$q$, 5);
+select test.expect_count('記録が入ると「入力中」になる', $q$select 1 from matches where record_status = 'in_progress'$q$, 1);
+select test.expect_fail('メンバーに入っていない選手の記録', $q$insert into match_events (id, match_id, team_id, entry_id, number, kind, period, game_seconds)
+  values (gen_random_uuid(), 'eeeeeeee-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', (select a11 from ev), '11', 'goal', 1, 10)$q$);
+select test.expect_fail('試合に出ていないチームの記録', $q$insert into match_events (id, match_id, team_id, number, kind, period, game_seconds)
+  values (gen_random_uuid(), 'eeeeeeee-0000-0000-0000-000000000002', '11111111-0000-0000-0000-000000000001', '1', 'goal', 1, 10)$q$);
+select test.expect_fail('担当でない試合に記録', $q$insert into match_events (id, match_id, team_id, number, kind, period, game_seconds)
+  values (gen_random_uuid(), 'eeeeeeee-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001', 'OG', 'goal', 1, 10)$q$);
+select save_record_info('eeeeeeee-0000-0000-0000-000000000002', '{"referees": ["審判 一", "審判 二"], "throwOff": "A"}');
+select complete_record('eeeeeeee-0000-0000-0000-000000000002');
+select test.expect_count('入力完了で得点が計算される（前半1-1・最終1-2）',
+  $q$select 1 from matches where id = 'eeeeeeee-0000-0000-0000-000000000002' and home_first = 1 and away_first = 1 and home_score = 1 and away_score = 2 and status = 'finished' and record_status = 'completed'$q$, 1);
+select test.expect_fail('入力完了後は記録員は追加できない', $q$insert into match_events (id, match_id, team_id, number, kind, period, game_seconds)
+  values (gen_random_uuid(), 'eeeeeeee-0000-0000-0000-000000000002', '44444444-0000-0000-0000-000000000004', 'OG', 'goal', 2, 3000)$q$);
+select test.expect_fail('記録員が入力完了を取り消す', $q$select reopen_record('eeeeeeee-0000-0000-0000-000000000002')$q$);
+
+select test.login('scorer2@example.com');
+select test.expect_fail('担当でない記録員はメンバーを読めない', $q$select scoresheet_roster('eeeeeeee-0000-0000-0000-000000000002')$q$);
+select test.expect_count('担当でない記録員は記録を見られない', $q$select 1 from match_events$q$, 0);
+
+select test.login('team-a@example.com');
+select test.expect_count('チームは自分の試合の記録を見られる', $q$select 1 from match_events$q$, 5);
+select test.expect_fail('チームはメンバー一覧（記録員用）を読めない', $q$select scoresheet_roster('eeeeeeee-0000-0000-0000-000000000002')$q$);
+select test.expect_fail('チームが記録を書き込む', $q$insert into match_events (id, match_id, team_id, number, kind, period, game_seconds)
+  values (gen_random_uuid(), 'eeeeeeee-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', 'OG', 'goal', 1, 10)$q$);
+
+select test.login('league-office@example.com');
+select reopen_record('eeeeeeee-0000-0000-0000-000000000002');
+select test.login('scorer@example.com');
+insert into match_events (id, match_id, team_id, number, kind, period, game_seconds, seq) values
+  ('f0000000-0000-0000-0000-000000000006', 'eeeeeeee-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', 'OG', 'goal', 2, 3500, 6);
+select complete_record('eeeeeeee-0000-0000-0000-000000000002');
+select test.expect_count('やり直し後にオウンゴールを追加して再計算（最終1-3）', $q$select 1 from matches where id = 'eeeeeeee-0000-0000-0000-000000000002' and home_score = 1 and away_score = 3$q$, 1);
+select test.login('league-office@example.com');
+update matches set confirmed_at = now() where id = 'eeeeeeee-0000-0000-0000-000000000002';
+select test.expect_fail('確定後は主催者も記録を変えられない', $q$do $d$ begin delete from match_events where id = 'f0000000-0000-0000-0000-000000000006'; if not found then raise exception '削除されなかった'; end if; end $d$$q$);
+
+select test.login('team-d@example.com');
+select test.expect_count('個人成績：得点（10番は2点）', $q$select 1 from jsonb_array_elements(league_player_stats((select lg from ids))) x where (x ->> 'number')::int = 10 and (x ->> 'goals')::int = 2 and (x ->> 'sevenGoals')::int = 1$q$, 1);
+select test.expect_count('個人成績：退場', $q$select 1 from jsonb_array_elements(league_player_stats((select lg from ids))) x where (x ->> 'name') = '相手選手1' and (x ->> 'suspensions')::int = 1$q$, 1);
+select test.expect_count('関係のない大会の個人成績は読めない', $q$select 1 where league_player_stats((select nat from ids)) is not null$q$, 0);
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select test.expect_count('公開ページに個人成績が出る', $q$select jsonb_array_elements(public.public_league((select id from lg_id)) -> 'players')$q$, 2);
+select test.expect_fail('ログインなしで記録の表を読む', $q$select 1 from public.match_events$q$);
 reset role;
 
 \echo '--- ログインしていない人'

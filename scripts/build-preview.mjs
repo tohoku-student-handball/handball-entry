@@ -19,6 +19,7 @@ const js = result.outputFiles.find((f) => f.path.endsWith(".js")).text;
 const css = result.outputFiles.find((f) => f.path.endsWith(".css")).text;
 
 const html = `<title>ハンドボール選手権 申込試作</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>${css}</style>
 <div id="root"></div>

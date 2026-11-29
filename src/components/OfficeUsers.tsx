@@ -31,7 +31,7 @@ export function OfficeUsers() {
   const [uniMen, setUniMen] = useState("");
   const [uniWomen, setUniWomen] = useState("");
   const [uniPart, setUniPart] = useState<Participation>("both");
-  const roleOptions: Role[] = tour.reviewFlow === "two_step" ? ["team", "region", "office"] : ["team", "office"];
+  const roleOptions: Role[] = [...(tour.reviewFlow === "two_step" ? (["team", "region", "office"] as Role[]) : (["team", "office"] as Role[])), ...(tour.features.matches ? (["scorer"] as Role[]) : [])];
 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -152,7 +152,8 @@ export function OfficeUsers() {
               ))}
             </select>
           </Field>
-          {role !== "office" && (
+          {role === "scorer" && <p className="hint">記録員は、試合ごとに「試合日程・結果」の「記録員」で担当を決めます。学連のiPad用のメールアドレスでも登録できます。</p>}
+          {(role === "team" || role === "region") && (
             <Field label={role === "team" ? "担当する大学" : "担当する地区"}>
               <select id="member-target" value={target} onChange={(e) => setTarget(e.target.value)}>
                 <option value="">選択してください</option>
@@ -170,7 +171,7 @@ export function OfficeUsers() {
         <div>
           <ActionButton
             onClick={async () => {
-              if (role !== "office" && !target) throw new Error(role === "team" ? "担当する大学を選んでください。" : "担当する地区を選んでください。");
+              if ((role === "team" || role === "region") && !target) throw new Error(role === "team" ? "担当する大学を選んでください。" : "担当する地区を選んでください。");
               await store.addMembership({
                 email,
                 role,

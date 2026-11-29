@@ -7,7 +7,8 @@ function m(home: string, away: string, hs: number | null, as: number | null, ext
   return {
     id: `m${++seq}`, tournamentId: "t", divisionId: "d", round: 1, matchNo: "", startsAt: null, venue: "",
     homeTeamId: home, awayTeamId: away, status: "finished", homeFirst: null, awayFirst: null,
-    homeScore: hs, awayScore: as, note: "", confirmedAt: "2027-05-12T12:00:00+09:00", updatedAt: "", ...extra,
+    homeScore: hs, awayScore: as, note: "", confirmedAt: "2027-05-12T12:00:00+09:00", updatedAt: "",
+    scorerEmails: [], recordStatus: "none", recordInfo: { referees: [], tds: [], mo: "", throwOff: "", extra: 0, prefecture: "", city: "" }, recordCompletedAt: null, ...extra,
   };
 }
 

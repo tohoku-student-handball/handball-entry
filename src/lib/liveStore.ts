@@ -30,7 +30,12 @@ import type {
   Match,
   LineupEntry,
   LineupSubmission,
+  MatchEvent,
+  PlayerStat,
+  RecordInfo,
+  ScoresheetPerson,
 } from "./types";
+import { EMPTY_RECORD_INFO } from "./types";
 import { ALL_FEATURES, EMPTY_BANK } from "./types";
 
 const BUCKET = "team-files";
@@ -197,6 +202,29 @@ const matchFromRow = (r: Row): Match => ({
   note: str(r.note),
   confirmedAt: (r.confirmed_at as string) ?? null,
   updatedAt: str(r.updated_at),
+  scorerEmails: (r.scorer_emails as string[]) ?? [],
+  recordStatus: (r.record_status as Match["recordStatus"]) ?? "none",
+  recordInfo: { ...EMPTY_RECORD_INFO, ...((r.record_info as Partial<RecordInfo>) ?? {}) },
+  recordCompletedAt: (r.record_completed_at as string) ?? null,
+});
+
+const eventFromRow = (r: Row): MatchEvent => ({
+  id: str(r.id),
+  matchId: str(r.match_id),
+  teamId: str(r.team_id),
+  entryId: (r.entry_id as string) ?? null,
+  number: str(r.number),
+  kind: r.kind as MatchEvent["kind"],
+  period: Number(r.period),
+  gameSeconds: Number(r.game_seconds),
+  seq: Number(r.seq),
+});
+
+const statFromRow = (r: Row): PlayerStat => ({
+  entryId: str(r.entryId), teamId: str(r.teamId), divisionId: (r.divisionId as string) ?? null, name: str(r.name), kind: r.kind as PlayerStat["kind"],
+  number: num(r.number), played: Number(r.played ?? 0), goals: Number(r.goals ?? 0), sevenGoals: Number(r.sevenGoals ?? 0),
+  sevenAttempts: Number(r.sevenAttempts ?? 0), warnings: Number(r.warnings ?? 0), suspensions: Number(r.suspensions ?? 0),
+  disqualifications: Number(r.disqualifications ?? 0), reports: Number(r.reports ?? 0),
 });
 
 const matchToRow = (m: MatchInput) => ({
@@ -388,17 +416,20 @@ export class LiveStore extends BaseStore implements DataStore {
     if (s.tournaments.find((t) => t.id === tid)?.features.matches) {
       // 試合（更新 002 を当てる前のデータベースでは表がないので、読めなくても他の画面は動かす）
       try {
-        const [matches, lineups, subs, names] = await Promise.all([
+        const [matches, lineups, subs, names, events] = await Promise.all([
           this.all("matches", matchFromRow, ["tournament_id", tid]),
           this.all("lineups", (r): LineupEntry => ({ matchId: str(r.match_id), teamId: str(r.team_id), entryId: str(r.entry_id), isCaptain: !!r.is_captain, officerLetter: str(r.officer_letter) })),
           this.all("lineup_submissions", (r): LineupSubmission => ({ matchId: str(r.match_id), teamId: str(r.team_id), submittedAt: str(r.submitted_at), submittedBy: (r.submitted_by as string) ?? null })),
           this.client.rpc("tournament_team_names", { p_tournament: tid }),
+          // 更新 003 の前は表がないので、読めなければ空にする
+          this.all("match_events", eventFromRow).catch(() => [] as MatchEvent[]),
         ]);
         fail(names.error);
         const matchIds = new Set(matches.map((m) => m.id));
         s.matches = matches;
         s.lineups = lineups.filter((l) => matchIds.has(l.matchId));
         s.lineupSubmissions = subs.filter((l) => matchIds.has(l.matchId));
+        s.events = events.filter((e) => matchIds.has(e.matchId));
         s.teamNames = ((names.data ?? []) as Row[]).map((r): TeamName => ({ id: str(r.id), name: str(r.name), gender: r.gender as Gender, divisionId: (r.division_id as string) ?? null }));
       } catch (e) {
         console.warn("試合の情報を読み込めませんでした（更新 002 が未適用の可能性）", e);
@@ -625,8 +656,58 @@ export class LiveStore extends BaseStore implements DataStore {
         venue: str(x.venue), homeTeamId: str(x.homeTeamId), awayTeamId: str(x.awayTeamId), status: x.status as Match["status"],
         homeFirst: num(x.homeFirst), awayFirst: num(x.awayFirst), homeScore: num(x.homeScore), awayScore: num(x.awayScore),
         note: str(x.note), confirmedAt: x.confirmed ? "confirmed" : null, updatedAt: "",
+        scorerEmails: [], recordStatus: "none" as const, recordInfo: EMPTY_RECORD_INFO, recordCompletedAt: null,
       })),
+      players: ((d.players as Row[] | undefined) ?? []).map(statFromRow),
     };
+  }
+
+  // ---- 公式記録（ML2） ----
+
+  async setMatchScorers(matchId: string, emails: string[]) {
+    fail((await this.client.from("matches").update({ scorer_emails: emails }).eq("id", matchId)).error);
+    await this.refresh();
+  }
+  async scoresheetRoster(matchId: string): Promise<ScoresheetPerson[]> {
+    const { data, error } = await this.client.rpc("scoresheet_roster", { p_match: matchId });
+    fail(error);
+    return ((data ?? []) as Row[]).map((r) => ({
+      teamId: str(r.teamId), entryId: str(r.entryId), kind: r.kind as ScoresheetPerson["kind"], number: str(r.number),
+      name: str(r.name), captain: !!r.captain, title: str(r.title),
+    }));
+  }
+  /** 記録の追加・修正。1件ごとに全体を読み直すと遅いので、手元の写しだけを直す */
+  async saveEvent(e: MatchEvent) {
+    const { error } = await this.client.from("match_events").upsert({
+      id: e.id, match_id: e.matchId, team_id: e.teamId, entry_id: e.entryId, number: e.number, kind: e.kind,
+      period: e.period, game_seconds: e.gameSeconds, seq: e.seq,
+    });
+    fail(error);
+    const matches = this.snap.matches.map((m) => (m.id === e.matchId && m.recordStatus === "none" ? { ...m, recordStatus: "in_progress" as const } : m));
+    this.setSnapshot({ ...this.snap, matches, events: [...this.snap.events.filter((x) => x.id !== e.id), e] });
+  }
+  async deleteEvent(_matchId: string, id: string) {
+    const { data, error } = await this.client.from("match_events").delete().eq("id", id).select("id");
+    fail(error);
+    if (!data?.length && this.snap.events.some((x) => x.id === id)) throw new Error("記録を消せませんでした（入力完了後・確定後は変更できません）。");
+    this.setSnapshot({ ...this.snap, events: this.snap.events.filter((x) => x.id !== id) });
+  }
+  async saveRecordInfo(matchId: string, info: RecordInfo) {
+    fail((await this.client.rpc("save_record_info", { p_match: matchId, p_info: info })).error);
+    await this.refresh();
+  }
+  async completeRecord(matchId: string) {
+    fail((await this.client.rpc("complete_record", { p_match: matchId })).error);
+    await this.refresh();
+  }
+  async reopenRecord(matchId: string) {
+    fail((await this.client.rpc("reopen_record", { p_match: matchId })).error);
+    await this.refresh();
+  }
+  async playerStats(): Promise<PlayerStat[]> {
+    const { data, error } = await this.client.rpc("league_player_stats", { p_tournament: this.snap.tournamentId });
+    fail(error);
+    return ((data ?? []) as Row[]).map(statFromRow);
   }
 
   // ---- 事務局（主催者） ----

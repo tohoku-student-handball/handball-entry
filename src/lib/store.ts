@@ -36,6 +36,10 @@ import type {
   MatchStatus,
   LineupEntry,
   LineupSubmission,
+  MatchEvent,
+  PlayerStat,
+  RecordInfo,
+  ScoresheetPerson,
 } from "./types";
 import { ALL_FEATURES, toMember } from "./types";
 
@@ -69,6 +73,8 @@ export interface Snapshot {
   lineupSubmissions: LineupSubmission[];
   /** 大会のチーム名（対戦相手の表示用。名前と部だけ） */
   teamNames: TeamName[];
+  /** 公式記録（見られる試合の分） */
+  events: MatchEvent[];
 }
 
 export interface TeamName {
@@ -104,6 +110,7 @@ export interface PublicLeague {
   divisions: { id: string; name: string; gender: Gender; sortOrder: number }[];
   teams: TeamName[];
   matches: Match[];
+  players: PlayerStat[];
 }
 
 /** 参加大学の登録内容（参加区分と、リーグの部） */
@@ -154,6 +161,7 @@ export function emptySnapshot(): Snapshot {
     lineups: [],
     lineupSubmissions: [],
     teamNames: [],
+    events: [],
   };
 }
 
@@ -224,6 +232,8 @@ export interface DataStore {
   teamNames(): TeamName[];
   lineup(matchId: string, teamId: string): LineupEntry[];
   lineupSubmission(matchId: string, teamId: string): LineupSubmission | undefined;
+  /** 公式記録（時間順） */
+  events(matchId: string): MatchEvent[];
 
   // ---- 大会の切り替え ----
   selectTournament(id: string): Promise<void>;
@@ -270,6 +280,22 @@ export interface DataStore {
   submitLineup(matchId: string, teamId: string, entryIds: string[], captainEntryId: string | null): Promise<void>;
   /** 公開ページの内容（ログインなしで読める）。公開がオフなら null */
   publicLeague(tournamentId: string): Promise<PublicLeague | null>;
+
+  // ---- 公式記録（ML2） ----
+  /** 試合の記録員を決める（主催者） */
+  setMatchScorers(matchId: string, emails: string[]): Promise<void>;
+  /** 記録員の画面に出す両チームのメンバー */
+  scoresheetRoster(matchId: string): Promise<ScoresheetPerson[]>;
+  /** 記録の追加・修正（id が同じなら上書き） */
+  saveEvent(e: MatchEvent): Promise<void>;
+  deleteEvent(matchId: string, id: string): Promise<void>;
+  saveRecordInfo(matchId: string, info: RecordInfo): Promise<void>;
+  /** 記録員の「入力完了」（記録から得点を計算して結果に入れる） */
+  completeRecord(matchId: string): Promise<void>;
+  /** 主催者の「入力をやり直す」 */
+  reopenRecord(matchId: string): Promise<void>;
+  /** 個人成績（確定した試合の集計） */
+  playerStats(): Promise<PlayerStat[]>;
 
   // ---- 事務局（主催者） ----
   saveTournament(patch: TournamentPatch): Promise<void>;
@@ -424,6 +450,11 @@ export abstract class BaseStore {
   }
   lineupSubmission(matchId: string, teamId: string) {
     return this.snap.lineupSubmissions.find((l) => l.matchId === matchId && l.teamId === teamId);
+  }
+  events(matchId: string) {
+    return this.snap.events
+      .filter((e) => e.matchId === matchId)
+      .sort((a, b) => a.period - b.period || a.gameSeconds - b.gameSeconds || a.seq - b.seq);
   }
   comments(teamId: string) {
     return this.snap.comments.filter((c) => c.teamId === teamId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));

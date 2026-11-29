@@ -543,6 +543,11 @@ export interface Match {
   /** 結果を確定した日時（確定すると公開ページにスコアが出る） */
   confirmedAt: string | null;
   updatedAt: string;
+  /** この試合の記録員（メールアドレス） */
+  scorerEmails: string[];
+  recordStatus: RecordStatus;
+  recordInfo: RecordInfo;
+  recordCompletedAt: string | null;
 }
 
 /** 試合ごとのメンバー（ベンチに入る選手・役員）1名分 */
@@ -560,4 +565,83 @@ export interface LineupSubmission {
   teamId: string;
   submittedAt: string;
   submittedBy: string | null;
+}
+
+// ---------------------------------------------------------------------
+// 公式記録（ML2）
+// ---------------------------------------------------------------------
+export type EventKind = "goal" | "7m_goal" | "7m_miss" | "warning" | "suspension" | "disqualification" | "dq_report" | "timeout";
+/** 公式記録Excelの「結果」欄と同じ書き方 */
+export const EVENT_LABEL: Record<EventKind, string> = {
+  goal: "得点",
+  "7m_goal": "7m得点",
+  "7m_miss": "7m失敗",
+  warning: "警告",
+  suspension: "退場",
+  disqualification: "失格",
+  dq_report: "失格報告書",
+  timeout: "タイムアウト",
+};
+/** 1：前半 2：後半 3：延長1前 4：延長1後 5：延長2前 6：延長2後 7：7mTC */
+export const PERIOD_LABEL: Record<number, string> = { 1: "前半", 2: "後半", 3: "延長1前", 4: "延長1後", 5: "延長2前", 6: "延長2後", 7: "7mTC" };
+
+export interface MatchEvent {
+  id: string;
+  matchId: string;
+  teamId: string;
+  entryId: string | null;
+  /** 背番号／役員は A〜E／オウンゴールは OG／タイムアウトは空 */
+  number: string;
+  kind: EventKind;
+  period: number;
+  /** 試合開始からの経過時間（秒） */
+  gameSeconds: number;
+  seq: number;
+}
+
+export type RecordStatus = "none" | "in_progress" | "completed";
+export const RECORD_STATUS_LABEL: Record<RecordStatus, string> = { none: "未入力", in_progress: "入力中", completed: "入力完了（確認待ち）" };
+
+/** 公式記録Excelに書く試合情報 */
+export interface RecordInfo {
+  referees: string[];
+  tds: string[];
+  mo: string;
+  /** スローオフ：A（左・ホーム）／B（右・アウェイ） */
+  throwOff: "" | "A" | "B";
+  /** 延長：0 なし／1 7mTC／2 第1延長→7mTC／3 第1延長→第2延長→7mTC */
+  extra: number;
+  prefecture: string;
+  city: string;
+}
+export const EMPTY_RECORD_INFO: RecordInfo = { referees: ["", ""], tds: ["", ""], mo: "", throwOff: "", extra: 0, prefecture: "宮城県", city: "仙台市" };
+
+/** 記録の画面に出す、その試合のメンバー1名 */
+export interface ScoresheetPerson {
+  teamId: string;
+  entryId: string;
+  kind: MemberKind;
+  /** 選手は背番号、役員は A〜E */
+  number: string;
+  name: string;
+  captain: boolean;
+  title: string;
+}
+
+/** 個人成績（確定した試合の集計） */
+export interface PlayerStat {
+  entryId: string;
+  teamId: string;
+  divisionId: string | null;
+  name: string;
+  kind: MemberKind;
+  number: number | null;
+  played: number;
+  goals: number;
+  sevenGoals: number;
+  sevenAttempts: number;
+  warnings: number;
+  suspensions: number;
+  disqualifications: number;
+  reports: number;
 }

@@ -8,6 +8,7 @@ import { AssetsPage } from "./AssetsPage";
 import { ConfirmButton } from "./ConfirmButton";
 import { EntryPage } from "./EntryPage";
 import { LineupPage, OfficeMatchDetail, OfficeMatches, PublicPage, TeamMatches } from "./Matches";
+import { RecordPage, ScorerHome } from "./Record";
 import { Login, NotRegistered } from "./Login";
 import { OfficeDashboard } from "./OfficeDashboard";
 import { OfficeUsers } from "./OfficeUsers";
@@ -75,6 +76,7 @@ function areaOf(first: string | undefined): Role | null {
   if (first === "men" || first === "women") return "team";
   if (first === "region") return "region";
   if (first === "office") return "office";
+  if (first === "scorer") return "scorer";
   return null;
 }
 
@@ -99,6 +101,7 @@ function Shell() {
         go(store.teams().find((t) => t.universityId === uni)?.gender ?? (tu && !tu.men ? "women" : "men"));
       } else if (r === "region") go("region");
       else if (r === "office") go("office");
+      else if (r === "scorer") go("scorer");
     }
   }, [allowed, roles, store]);
   useEffect(() => {
@@ -149,6 +152,13 @@ function Shell() {
       if (sub) crumbs.push({ label: TEAM_TITLES[section], to: href(gender, section) });
       crumbs.push({ label: sub ? (sub.startsWith("new-") ? "追加" : "編集") : TEAM_TITLES[section] });
     }
+  } else if (area === "scorer") {
+    const [, section, id] = route;
+    subtitle = "記録員";
+    if (section === "record" && id) {
+      body = <RecordPage key={id} matchId={id} />;
+      crumbs = [{ label: "担当試合の一覧", to: href("scorer") }, { label: "公式記録の入力" }];
+    } else body = <ScorerHome />;
   } else {
     const [, section, id, extra] = route;
     const myRegion = store.myMemberships().find((m) => m.role === "region")?.regionId;
@@ -172,6 +182,9 @@ function Shell() {
     } else if (area === "office" && f.matches && section === "matches") {
       body = <OfficeMatches />;
       crumbs = [{ label: "一覧", to: href("office") }, { label: "試合日程・結果" }];
+    } else if (area === "office" && f.matches && section === "record" && id) {
+      body = <RecordPage key={id} matchId={id} asOffice />;
+      crumbs = [{ label: "一覧", to: href("office") }, { label: "試合日程・結果", to: href("office", "matches") }, { label: "公式記録の確認" }];
     } else if (area === "office" && f.matches && section === "match" && id) {
       body = <OfficeMatchDetail matchId={id} />;
       crumbs = [{ label: "一覧", to: href("office") }, { label: "試合日程・結果", to: href("office", "matches") }, { label: "メンバー表" }];
@@ -230,8 +243,8 @@ function Shell() {
       {store instanceof DemoStore && (
         <div className="demo-wrap no-print">
           <div className="demo-banner">
-            試作品（ML1：リーグの試合日程・メンバー提出・順位表・公開ページまで）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
-            上の大会名で「全日本」と「春季リーグ」を、「チーム担当者／地区学連／事務局」で役割を切り替えられます。
+            試作品（ML2：iPadの公式記録入力・公式記録Excel・個人成績まで）です。入力した内容は<strong>この端末のブラウザの中だけ</strong>に保存され、ほかの人には見えません。
+            上の大会名で「全日本」と「春季リーグ」を、「チーム担当者／地区学連／事務局／記録員」で役割を切り替えられます。
             <ConfirmButton
               className="btn link"
               label="最初の状態に戻す"

@@ -6,6 +6,8 @@ import { computeStandings, parseSchedule, roundRobin, type StandingRow } from "@
 import { GENDER_LABEL, MATCH_STATUS_LABEL, type Match, type MatchStatus, type Member, type Team } from "@/lib/types";
 import { lineupErrors } from "@/lib/validation";
 import { ConfirmButton } from "./ConfirmButton";
+import { PlayerStatsView, ScorerAssign, recordBadge, usePlayerStats } from "./Record";
+import { RECORD_STATUS_LABEL } from "@/lib/types";
 import { Field } from "./Field";
 import { href } from "./router";
 import { ActionButton, formatDateTime } from "./ui";
@@ -200,7 +202,8 @@ export function PublicPage({ tournamentId }: { tournamentId: string }) {
         <h3>日程・結果</h3>
         <MatchList matches={matches} name={name} />
       </section>
-      <p className="hint center-text">スコアは主催者が確定したものだけを表示しています。</p>
+      <PlayerStatsView players={data.players} name={name} divisionId={div} />
+      <p className="hint center-text">スコアと個人成績は、主催者が確定した試合だけを表示しています。</p>
     </PublicFrame>
   );
 }
@@ -230,6 +233,7 @@ export function TeamMatches({ team }: { team: Team }) {
   const name = (id: string) => store.teamLabel(id);
   const division = store.division(team.divisionId);
   const { rows } = division ? divisionStandings(division.id, store.teamNames(), store.matches()) : { rows: [] as StandingRow[] };
+  const stats = usePlayerStats();
   return (
     <div className="stack">
       <section className="card">
@@ -263,6 +267,7 @@ export function TeamMatches({ team }: { team: Team }) {
           <StandingsTable rows={rows} name={name} highlight={team.id} />
         </section>
       )}
+      {division && stats && <PlayerStatsView players={stats} name={name} divisionId={division.id} />}
     </div>
   );
 }
@@ -464,6 +469,7 @@ export function OfficeMatches() {
   const all = store.matches();
   const { rows, matches } = divisionStandings(div, store.teamNames(), all);
   const unconfirmed = matches.filter((m) => (m.status === "finished" || m.status === "forfeit") && !m.confirmedAt).length;
+  const stats = usePlayerStats();
   const d = store.division(div);
 
   if (divisions.length === 0) return <p className="card">この大会には部がありません。</p>;
@@ -504,19 +510,29 @@ export function OfficeMatches() {
         <h3 className="pad">{d?.name} 順位表</h3>
         <StandingsTable rows={rows} name={name} />
       </section>
+      {stats && <PlayerStatsView players={stats} name={name} divisionId={div} />}
     </div>
   );
 }
 
 function OfficeMatchActions({ match, teams }: { match: Match; teams: TeamName[] }) {
-  const [mode, setMode] = useState<"" | "edit" | "result">("");
+  const store = useStore();
+  const [mode, setMode] = useState<"" | "edit" | "result" | "scorer">("");
+  const scorerNames = match.scorerEmails.map((e) => store.allMemberships().find((x) => x.email === e && x.role === "scorer")?.displayName || e);
   return (
     <span className="office-actions">
+      <span className="row center">
+        <span className={"badge " + recordBadge(match)}>記録：{match.confirmedAt && match.recordStatus === "completed" ? "確定済み" : RECORD_STATUS_LABEL[match.recordStatus]}</span>
+        <span className="muted small">記録員：{scorerNames.length ? scorerNames.join("・") : "未定"}</span>
+      </span>
       <span className="row">
+        <button type="button" className="btn small-btn" onClick={() => setMode(mode === "scorer" ? "" : "scorer")}>記録員</button>
+        <a className={"btn small-btn" + (match.recordStatus === "completed" && !match.confirmedAt ? " primary" : "")} href={href("office", "record", match.id)}>公式記録</a>
         <button type="button" className="btn small-btn" onClick={() => setMode(mode === "result" ? "" : "result")}>結果</button>
         <button type="button" className="btn small-btn" onClick={() => setMode(mode === "edit" ? "" : "edit")}>日程を編集</button>
         <a className="btn small-btn" href={href("office", "match", match.id)}>メンバー表</a>
       </span>
+      {mode === "scorer" && <ScorerAssign match={match} onDone={() => setMode("")} />}
       {mode === "edit" && <MatchEditor divisionId={match.divisionId ?? ""} teams={teams} match={match} onDone={() => setMode("")} />}
       {mode === "result" && <ResultEditor match={match} onDone={() => setMode("")} />}
     </span>
@@ -530,9 +546,11 @@ function blankInput(divisionId: string): MatchInput {
   };
 }
 function inputOf(m: Match): MatchInput {
-  const { tournamentId: _t, confirmedAt: _c, updatedAt: _u, ...rest } = m;
-  void _t; void _c; void _u;
-  return rest;
+  return {
+    id: m.id, divisionId: m.divisionId, round: m.round, matchNo: m.matchNo, startsAt: m.startsAt, venue: m.venue,
+    homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, status: m.status, homeFirst: m.homeFirst, awayFirst: m.awayFirst,
+    homeScore: m.homeScore, awayScore: m.awayScore, note: m.note,
+  };
 }
 
 /** 試合の追加・日程の編集 */
