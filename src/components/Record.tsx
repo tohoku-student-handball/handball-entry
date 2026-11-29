@@ -29,6 +29,8 @@ import {
   type RecordInfo,
   type ScoresheetPerson,
 } from "@/lib/types";
+import { imagesToPdf, type PdfImage } from "@/lib/pdf";
+import { PAGE_H, PAGE_W, runningSheetPages } from "@/lib/runningSheet";
 import { ConfirmButton } from "./ConfirmButton";
 import { Field } from "./Field";
 import { MatchList, matchDay, matchTime } from "./Matches";
@@ -650,11 +652,45 @@ export async function downloadScoresheet(store: DataStore, match: Match, events:
   });
 }
 
-/** 確定した試合の公式記録Excelをダウンロードする（試合結果の一覧・公開ページから。ログインなしでも可） */
-export async function downloadConfirmedScoresheet(store: DataStore, matchId: string) {
+/** 確定した試合の「ランニングスコア」をPDFでダウンロードする（試合結果の一覧・公開ページから。ログインなしでも可） */
+export async function downloadRunningScorePdf(store: DataStore, matchId: string) {
   const data = await store.publicScoresheet(matchId);
   if (!data) throw new Error("この試合の公式記録はまだ公開されていません。");
-  await saveScoresheet(store, data);
+  const images: PdfImage[] = [];
+  for (const svg of runningSheetPages(data)) images.push(await svgToJpeg(svg));
+  const name = scoresheetFileName(data.match, data.homeName, data.awayName).replace(/^公式記録_/, "ランニングスコア_").replace(/\.xlsx$/, ".pdf");
+  saveBlob(new Blob([imagesToPdf(images, name.replace(/\.pdf$/, "")) as BlobPart], { type: "application/pdf" }), name);
+}
+
+/** SVG の用紙を、印刷に十分な細かさ（200dpi）の JPEG にする */
+async function svgToJpeg(svg: string): Promise<PdfImage> {
+  const dpmm = 200 / 25.4;
+  const width = Math.round(PAGE_W * dpmm);
+  const height = Math.round(PAGE_H * dpmm);
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("この端末ではPDFを作れませんでした。");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(img, 0, 0, width, height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+  if (!blob) throw new Error("この端末ではPDFを作れませんでした。");
+  return { jpeg: new Uint8Array(await blob.arrayBuffer()), width, height };
+}
+
+function saveBlob(blob: Blob, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 async function saveScoresheet(store: DataStore, data: ScoresheetData) {
@@ -671,14 +707,7 @@ async function saveScoresheet(store: DataStore, data: ScoresheetData) {
     );
   }
   const out = fillScoresheet(tpl, buildScoresheetCells(data));
-  const blob = new Blob([out as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = scoresheetFileName(data.match, data.homeName, data.awayName);
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  saveBlob(new Blob([out as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), scoresheetFileName(data.match, data.homeName, data.awayName));
 }
 
 // ---------------------------------------------------------------------

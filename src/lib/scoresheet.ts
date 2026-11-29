@@ -150,6 +150,11 @@ export function buildScoresheetCells(d: ScoresheetData): ScoresheetCells {
   const away = { id: m.awayTeamId, name: d.awayName, short: shortName(d.awayName) };
 
   // ---- 試合情報 ----
+  // 年月日（テンプレートは「今日」になっているので、試合日にする。Excel の日付は 1899/12/30 からの日数）
+  if (m.startsAt) {
+    const serial = Math.floor((new Date(m.startsAt).getTime() + 9 * 3600_000) / 86_400_000) + 25569;
+    for (const c of ["A2", "B1", "B2", "B3"]) info[c] = serial;
+  }
   info.E1 = m.venue;
   info.E2 = d.tournamentName;
   info.E3 = d.gender === "men" ? "男子" : "女子";

@@ -6,7 +6,7 @@ import { computeStandings, parseSchedule, roundRobin, type StandingRow } from "@
 import { GENDER_LABEL, MATCH_STATUS_LABEL, type Match, type MatchStatus, type Member, type Team } from "@/lib/types";
 import { lineupErrors } from "@/lib/validation";
 import { ConfirmButton } from "./ConfirmButton";
-import { PlayerStatsView, ScorerAssign, downloadConfirmedScoresheet, recordBadge, usePlayerStats } from "./Record";
+import { PlayerStatsView, ScorerAssign, downloadRunningScorePdf, recordBadge, usePlayerStats } from "./Record";
 import { RECORD_STATUS_LABEL } from "@/lib/types";
 import { Field } from "./Field";
 import { href } from "./router";
@@ -104,7 +104,7 @@ export function MatchList({
   highlight?: string;
   showUnconfirmed?: boolean;
   action?: (m: Match) => ReactNode;
-  /** 確定した試合に「公式記録（Excel）」のダウンロードボタンを出す */
+  /** 確定した試合に「ランニングスコア（PDF）」のダウンロードボタンを出す */
   downloads?: boolean;
 }) {
   const store = useStore();
@@ -144,8 +144,8 @@ export function MatchList({
                     <StatusChip m={m} showUnconfirmed={showUnconfirmed} />
                     {m.note && <span className="muted small">{m.note}</span>}
                     {downloads && m.confirmedAt && m.recordStatus === "completed" && (
-                      <ActionButton className="btn small-btn" onClick={() => downloadConfirmedScoresheet(store, m.id)} busyLabel="作成中…">
-                        公式記録（Excel）
+                      <ActionButton className="btn small-btn" onClick={() => downloadRunningScorePdf(store, m.id)} busyLabel="作成中…">
+                        ランニングスコア（PDF）
                       </ActionButton>
                     )}
                     {action && <span className="match-action">{action(m)}</span>}

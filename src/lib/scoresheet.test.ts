@@ -57,6 +57,8 @@ describe("得点と注意", () => {
 describe("公式記録Excelの内容", () => {
   const cells = buildScoresheetCells(SAMPLE);
   it("試合情報", () => {
+    // 2027/5/12 の Excel の日付（シリアル値）
+    expect(cells.info.A2).toBe(46519);
     expect(cells.info).toMatchObject({ E1: "カメイアリーナ仙台", E3: "男子", E4: null, F4: "リーグ", B5: "3", B43: "杜の都大学", C43: "杜の都", B44: "青葉山大学", E8: "審判 一郎", B13: "Ａチーム", I4: "○" });
   });
   it("名簿：ホームの選手を背番号順、主将に c、役員は101〜", () => {
