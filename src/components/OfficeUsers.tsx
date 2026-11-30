@@ -199,7 +199,7 @@ export function OfficeUsers() {
         <h3 className="pad">登録済みの担当者（{memberships.length}名）</h3>
         <div className="pad"><BulkInvite /></div>
         <div className="table-wrap">
-          <table className="grid-table">
+          <table className="grid-table members-table">
             <thead>
               <tr><th>氏名・肩書き</th><th>メールアドレス</th><th>役割</th><th>担当</th><th>招待メール</th><th></th></tr>
             </thead>
@@ -208,17 +208,17 @@ export function OfficeUsers() {
                 .sort((a, b) => a.role.localeCompare(b.role) || (targetLabel(a) ?? "").localeCompare(targetLabel(b) ?? "", "ja"))
                 .map((m) => (
                   <tr key={m.id}>
-                    <td>{m.displayName || "—"}</td>
-                    <td className="small">{m.email}</td>
-                    <td>{ROLE_LABEL[m.role]}</td>
-                    <td>{targetLabel(m)}</td>
-                    <td>
+                    <td className="m-name">{m.displayName || "—"}</td>
+                    <td className="small m-email">{m.email}</td>
+                    <td data-label="役割">{ROLE_LABEL[m.role]}</td>
+                    <td data-label="担当">{targetLabel(m)}</td>
+                    <td className="m-invite">
                       <ActionButton className="btn small-btn" onClick={() => store.sendLoginLink(m.email)} busyLabel="送信中…">
                         {m.invitedAt ? "再送する" : "招待メールを送る"}
                       </ActionButton>
-                      {m.invitedAt && <span className="muted small block">送信：{formatDateTime(m.invitedAt)}</span>}
+                      {m.invitedAt && <span className="muted small block">送信：{formatDateTime(m.invitedAt).slice(5)}</span>}
                     </td>
-                    <td>
+                    <td className="m-del">
                       {m.email !== store.email() && (
                         <ConfirmButton label="削除" question={`${m.email}（${ROLE_LABEL[m.role]}）を削除します。この人は画面を見られなくなります。`} confirmLabel="削除する" onConfirm={() => store.removeMembership(m.id)} />
                       )}

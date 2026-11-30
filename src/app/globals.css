@@ -528,3 +528,21 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; max-width: 100%
 .help-toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 24px; }
 @media (max-width: 600px) { .help-toc ol { columns: 1; } }
 .help-back { display: flex; }
+/* 登録済みの担当者：横にはみ出さないよう、氏名・メールアドレスは折り返す */
+.members-table th, .members-table td { white-space: normal; }
+.members-table td:nth-child(1) { min-width: 6em; }
+.members-table td:nth-child(2) { word-break: break-all; min-width: 9em; }
+.members-table td:nth-child(3), .members-table td:nth-child(5), .members-table td:nth-child(6) { white-space: nowrap; }
+/* スマホでは、担当者を1人ずつのカードで表示する */
+@media (max-width: 640px) {
+  .members-table thead { display: none; }
+  .members-table, .members-table tbody { display: block; }
+  .members-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .members-table td { display: block; border: none; padding: 0; min-width: 0 !important; }
+  .members-table td.m-name { font-weight: 700; grid-column: 1; }
+  .members-table td.m-email { grid-column: 1; }
+  .members-table td[data-label] { grid-column: 1; font-size: 0.85rem; }
+  .members-table td[data-label]::before { content: attr(data-label) "："; color: var(--muted); }
+  .members-table td.m-invite { grid-column: 2; grid-row: 1 / span 3; text-align: right; }
+  .members-table td.m-del { grid-column: 2; grid-row: 4; text-align: right; }
+}
