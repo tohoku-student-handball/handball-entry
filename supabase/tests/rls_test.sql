@@ -104,7 +104,7 @@ select set_paper_status('11111111-0000-0000-0000-000000000001', 'sent');
 select test.expect_fail('チームが自分で「到着確認済」にする',
   $q$select set_paper_status('11111111-0000-0000-0000-000000000001', 'received')$q$);
 select test.expect_count('自分の所属だけ見える（2大会分）', $q$select 1 from memberships$q$, 2);
-select test.expect_count('変更履歴は見えない', $q$select 1 from audit_logs$q$, 0);
+select test.expect_fail('変更履歴は見えない', $q$select 1 from audit_logs$q$);
 
 \echo '--- チームBの担当者'
 select test.login('team-b@example.com');
@@ -158,7 +158,10 @@ select test.expect_fail('承認後に地区学連が差し戻す', $q$select rev
 select test.login('office@example.com');
 select review_team('11111111-0000-0000-0000-000000000001', 'confirm');
 select test.expect_count('事務局確認済', $q$select 1 from teams where status = 'office_confirmed'$q$, 1);
-select test.expect_count('変更履歴に操作した人が記録される', $q$select 1 from audit_logs where actor_email = 'team-a@example.com' limit 1$q$, 1);
+reset role;
+select test.expect_count('変更履歴に操作した人が記録される（管理画面で確認）', $q$select 1 from audit_logs where actor_email = 'team-a@example.com' limit 1$q$, 1);
+set role authenticated;
+select test.login('office@example.com');
 
 \echo '--- 全日本：参加費の振込報告と入金確認'
 select test.login('team-a@example.com');
@@ -503,6 +506,21 @@ do $d$ declare x uuid; begin
   raise notice 'OK: チーム担当者が申込を始め、作ったチームを読み戻せる';
 end $d$;
 select test.expect_count('ほかの大学のチームは見えない', $q$select 1 from teams where university_id <> '99999999-0000-0000-0000-000000000009'$q$, 0);
+reset role;
+
+\echo '--- セキュリティの強化（更新 007）'
+set role authenticated;
+select test.login('office@example.com');
+select test.expect_fail('事務局でも変更履歴は画面側から読めない', $q$select 1 from audit_logs$q$);
+select test.login('region-tohoku@example.com');
+select test.expect_fail('地区学連が地区の名前を変える', $q$update regions set name = 'x' where code = 'tohoku' and tournament_id = (select nat from ids)$q$);
+update regions set bank_account = '{"bank":"テスト銀行"}' where code = 'tohoku' and tournament_id = (select nat from ids);
+select test.expect_count('地区学連は振込口座は変えられる', $q$select 1 from regions where bank_account ->> 'bank' = 'テスト銀行'$q$, 1);
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select test.expect_fail('ログインなしで承認の関数を呼ぶ', $q$select public.review_team('22222222-0000-0000-0000-000000000001', 'approve')$q$);
+select test.expect_fail('ログインなしで権限確認の関数を呼ぶ', $q$select public.is_office('22222222-0000-0000-0000-000000000001')$q$);
 reset role;
 
 \echo '--- ログインしていない人'

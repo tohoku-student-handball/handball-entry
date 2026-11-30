@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",
-    "fflate": "0.8.2",
-    "next": "16.3.8",
+    "fflate": "0.8.3",
+    "next": "16.4.6",
     "react": "19.2.9",
     "react-dom": "19.2.9"
   },

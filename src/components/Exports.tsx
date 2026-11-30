@@ -1,4 +1,5 @@
 "use client";
+import { csvCell } from "@/lib/csv";
 import { useStore } from "@/lib/store";
 import { FOREIGN_LABEL, GENDER_LABEL, PAYMENT_STATUS_LABEL, TEAM_STATUS_LABEL } from "@/lib/types";
 import { isInsured } from "@/lib/validation";
@@ -6,10 +7,7 @@ import { formatDateTime, teamFee } from "./ui";
 
 /** CSV（Excelで開ける形式。文字化けしないよう先頭にBOMを付ける）を作ってダウンロードする */
 function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]) {
-  const esc = (v: string | number | null | undefined) => {
-    const s = v === null || v === undefined ? "" : String(v);
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
+  const esc = csvCell;
   const text = "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
