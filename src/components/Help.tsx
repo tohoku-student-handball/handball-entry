@@ -16,17 +16,27 @@ export function HelpPage({ id }: { id: string }) {
       <main className="container stack help-page">
         <nav className="div-tabs" aria-label="説明書の切り替え">
           {MANUALS.map((x) => (
-            <a key={x.id} href={href("help", x.id)} className={"tab-link" + (x.id === m.id ? " on" : "")}>
+            <a
+              key={x.id}
+              href={href("help", x.id)}
+              className={"tab-link" + (x.id === m.id ? " on" : "")}
+              onClick={(e) => {
+                // 切り替えても「前の画面に戻る」の戻り先が変わらないように、履歴を増やさない
+                e.preventDefault();
+                window.location.replace(href("help", x.id));
+                window.scrollTo(0, 0);
+              }}
+            >
               {x.title.replace(/ 使い方.*| 運用の流れ/, "")}
             </a>
           ))}
         </nav>
+        <BackLink />
         <section className="card stack">
           <h1 className="help-title">{m.title}</h1>
           <p>{m.intro}</p>
           <div className="row">
             <a className="btn" href={`manuals/${m.id}.pdf`} target="_blank" rel="noreferrer">PDF版（画面の写真つき）を開く</a>
-            <button type="button" className="btn" onClick={() => (history.length > 1 ? history.back() : (location.hash = ""))}>← 戻る</button>
           </div>
           <nav className="help-toc" aria-label="目次">
             <ol>
@@ -52,8 +62,29 @@ export function HelpPage({ id }: { id: string }) {
             {s.tips && s.tips.map((t, j) => <p key={j} className="notice small">{t}</p>)}
           </section>
         ))}
+        <BackLink />
       </main>
     </>
+  );
+}
+
+/** 前の画面に戻る（「使い方」を直接開いたときはトップへ） */
+function BackLink() {
+  const hasHistory = typeof window !== "undefined" && window.history.length > 1;
+  return (
+    <div className="help-back">
+      <a
+        href="#"
+        className="back-btn primary-back"
+        onClick={(e) => {
+          e.preventDefault();
+          if (hasHistory) window.history.back();
+          else window.location.hash = "";
+        }}
+      >
+        ← {hasHistory ? "前の画面に戻る" : "トップに戻る"}
+      </a>
+    </div>
   );
 }
 

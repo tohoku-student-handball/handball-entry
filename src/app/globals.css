@@ -527,3 +527,4 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; max-width: 100%
 .help-steps, .help-notes { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; line-height: 1.7; }
 .help-toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 24px; }
 @media (max-width: 600px) { .help-toc ol { columns: 1; } }
+.help-back { display: flex; }

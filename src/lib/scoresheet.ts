@@ -218,6 +218,15 @@ export function buildScoresheetCells(d: ScoresheetData): ScoresheetCells {
     });
   }
 
+  // ---- チームタイムアウト（入力シート上部の「タイムアウト（直接入力）」欄。完成スコアシート②③④の欄に反映される） ----
+  // Aチーム：D6・E6・G6（1〜3回目）、F6＝2回目が前半か後半か。Bチーム：L6・M6・O6、N6
+  const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  for (const [team, cols] of [[home.id, ["D6", "E6", "G6", "F6"]], [away.id, ["L6", "M6", "O6", "N6"]]] as const) {
+    const tos = sortEvents(d.events.filter((e) => e.kind === "timeout" && e.teamId === team && e.period <= 2)).slice(0, 3);
+    for (let i = 0; i < 3; i++) input[cols[i]] = tos[i] ? clock(tos[i].gameSeconds) : null;
+    input[cols[3]] = tos[1] ? (tos[1].period === 1 ? "前" : "後") : null;
+  }
+
   // ---- 試合中の記録 ----
   for (let r = INPUT_FIRST_ROW; r <= INPUT_LAST_ROW; r++) for (const c of cols("B", "G")) input[`${c}${r}`] = null;
   const rows: [CellValue, CellValue, CellValue, CellValue][] = [];

@@ -68,6 +68,20 @@ describe("公式記録Excelの内容", () => {
     expect(cells.info.M46).toBeNull();
     expect([cells.info.V43, cells.info.W43, cells.info.X43]).toEqual(["杜 監督", "c", 101]);
   });
+  it("チームタイムアウトの時間（完成スコアシートの欄）", () => {
+    // SAMPLE ではBチーム（青葉山）が後半 33:20 に1回
+    expect([cells.input.L6, cells.input.M6, cells.input.O6, cells.input.N6]).toEqual(["33:20", null, null, null]);
+    expect([cells.input.D6, cells.input.E6, cells.input.G6, cells.input.F6]).toEqual([null, null, null, null]);
+    const three = buildScoresheetCells({
+      ...SAMPLE,
+      events: [
+        ev({ teamId: "H", kind: "timeout", period: 1, gameSeconds: 600 }),
+        ev({ teamId: "H", kind: "timeout", period: 2, gameSeconds: 2400 }),
+        ev({ teamId: "H", kind: "timeout", period: 2, gameSeconds: 3300 }),
+      ],
+    });
+    expect([three.input.D6, three.input.E6, three.input.G6, three.input.F6]).toEqual(["10:00", "40:00", "55:00", "後"]);
+  });
   it("記録：前半・後半の区切りと時間順", () => {
     const row = (r: number) => ["B", "C", "D", "E"].map((c) => cells.input[`${c}${r}`]);
     expect(row(10)).toEqual(["period", null, null, "前 半"]);
